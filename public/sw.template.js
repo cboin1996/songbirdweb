@@ -87,6 +87,14 @@ async function matchArtworkAnyVersion(request) {
 const API_CACHE = 'songbird-api-v2'
 const CACHED_API_PATHS = ['/v1/player/state', '/v1/songs/library', '/v1/library']
 const SHELL_PAGES = ['/offline', '/', '/library']
+
+// Every library tab is the one /library page; the tab lives in the query
+// (?view=albums). Offline, a tab address with no stored copy of its own is
+// answered with the stored /library, which reads the tab from the address.
+function libraryShellFor(request) {
+    const url = new URL(request.url)
+    return url.pathname === '/library' ? caches.match('/library') : Promise.resolve(undefined)
+}
 // Stored with the pages: the lock screen's music note for a song with no stored art, offline.
 const SHELL_ASSETS = ['/icon-no-art.png']
 const ART_CHECK_HEADER = 'x-songbird-art-check'
@@ -246,7 +254,9 @@ self.addEventListener('fetch', event => {
                     return r
                 })
                 .catch(() =>
-                    caches.match(event.request).then(c => c ?? caches.match('/offline'))
+                    caches.match(event.request)
+                        .then(c => c ?? libraryShellFor(event.request))
+                        .then(c => c ?? caches.match('/offline'))
                 )
         )
         return

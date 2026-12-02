@@ -165,6 +165,44 @@ describe('API answers', () => {
     })
 })
 
+describe('page loads offline', () => {
+    const libraryPage = () => new FakeResponse('<html>library')
+
+    async function offlineAfterInstall() {
+        let up = true
+        const sw = boot(async path => {
+            if (!up) throw new TypeError('network')
+            return String(path) === '/library' ? libraryPage() : ok()
+        })
+        await sw.install()
+        up = false
+        return sw
+    }
+
+    it.each(['/library?view=albums', '/library?view=playlists', '/library?view=artists&album=x'])(
+        'answers %s from the stored /library', async path => {
+            const sw = await offlineAfterInstall()
+            const res = await sw.request(path, { mode: 'navigate' })
+            expect(res.handled && res.response.body).toBe('<html>library')
+        })
+
+    it('answers a page stored at its own address with that copy', async () => {
+        let up = true
+        const sw = boot(async () => { if (!up) throw new TypeError('network'); return new FakeResponse('<html>albums tab') })
+        await sw.install()
+        await sw.request('/library?view=albums', { mode: 'navigate' })
+        up = false
+        const res = await sw.request('/library?view=albums', { mode: 'navigate' })
+        expect(res.handled && res.response.body).toBe('<html>albums tab')
+    })
+
+    it('answers another page with no stored copy with /offline', async () => {
+        const sw = await offlineAfterInstall()
+        const res = await sw.request('/explore?x=1', { mode: 'navigate' })
+        expect(res.handled && res.response.body).toBe('<html>')
+    })
+})
+
 describe('in-app page data', () => {
     it('is left to the network: a page that cannot load it falls back to a full page load', async () => {
         const sw = boot(async () => ok())

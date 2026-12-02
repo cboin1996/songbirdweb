@@ -296,7 +296,9 @@ export default function LibraryList() {
 
     function changeViewMode(v: ViewMode) {
         if (v !== 'songs' && selectMode) exitSelectMode()
-        router.replace(`${routes.library}?view=${v}`, { scroll: false })
+        // No router navigation: a navigation offline fails and reloads the page, which
+        // stops playback. Next keeps useSearchParams in step with replaceState.
+        window.history.replaceState(null, "", `${routes.library}?view=${v}`)
     }
 
     function refreshPlaylists() {

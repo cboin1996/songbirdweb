@@ -32,6 +32,7 @@ export const OFFLINE_PASSWORD = process.env.E2E_OFFLINE_PASSWORD!
 export const OFFLINE_ART_USERNAME = `${OFFLINE_USERNAME}-art`
 export const OFFLINE_LIBRARY_USERNAME = `${OFFLINE_USERNAME}-lib`
 export const PREFETCH_USERNAME = `${OFFLINE_USERNAME}-prefetch`
+export const OFFLINE_TABS_USERNAME = `${OFFLINE_USERNAME}-tabs`
 // .env.local sets NEXT_PUBLIC_API_BASE_URL='' (empty) so the browser uses
 // relative URLs in dev. Tests call the API directly from outside the browser
 // and need an absolute URL — use `||` so empty string also falls through.
