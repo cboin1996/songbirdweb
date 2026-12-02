@@ -1,5 +1,5 @@
 'use client'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import {
     Playlist, PlaylistSong,
@@ -15,6 +15,7 @@ import {
 } from 'react-icons/fa'
 import { routes } from '../../lib/routes'
 import SongPickerModal, { PickerSong } from '../../components/song-picker-modal'
+import CollectionSongRow, { COLLECTION_ROW_H } from '../../components/collection-song-row'
 
 const PLAYLIST_ICONS: Record<string, React.ComponentType<{ size?: number; className?: string }>> = {
     music: FaMusic,
@@ -64,9 +65,19 @@ function IconPicker({ value, onChange }: { value: string; onChange: (k: string) 
 export default function PlaylistsView({
     playlists,
     onRefresh,
+    libraryIds,
+    cachedIds,
+    online,
+    onCacheChange,
+    onRowRemoved,
 }: {
     playlists: Playlist[]
     onRefresh: () => void
+    libraryIds: Set<string>
+    cachedIds: Set<string>
+    online: boolean
+    onCacheChange: (songId: string, cached: boolean) => void
+    onRowRemoved: (songId: string) => void
 }) {
     const { play, pause, isPlaying, playContext } = usePlayer()
     const startSong = useStartSong()
@@ -77,6 +88,8 @@ export default function PlaylistsView({
 
     // modal
     const [modalSongs, setModalSongs] = useState<PickerSong[]>([])
+    const [modalFull, setModalFull] = useState<Map<string, PlaylistSong>>(new Map())
+    const playlistStubs = useMemo(() => playlists.map(p => ({ id: p.id, name: p.name })), [playlists])
     const [modalPlaylist, setModalPlaylist] = useState<Playlist | null>(null)
     const [modalLoading, setModalLoading] = useState(false)
 
@@ -94,6 +107,7 @@ export default function PlaylistsView({
         const songs = await fetchPlaylistSongs(pl.id)
         setModalPlaylist(pl)
         setModalSongs(songs.map(s => ({ uuid: s.uuid, properties: s.properties, artwork_cached: s.artwork_cached, artwork_updated_at: s.artwork_updated_at })))
+        setModalFull(new Map(songs.map(s => [s.uuid, s])))
         setLoadingId(null)
     }
 
@@ -330,6 +344,24 @@ export default function PlaylistsView({
                 reorderable
                 onReorder={handleReorder}
                 emptyState="no songs — add via ⋮ on any song"
+                rowHeight={COLLECTION_ROW_H}
+                renderSong={picked => {
+                    const song = modalFull.get(picked.uuid)
+                    if (!song || !modalPlaylist) return null
+                    return (
+                        <CollectionSongRow
+                            song={song}
+                            source={{ label: `Playlist · ${modalPlaylist.name}`, href: `${routes.library}?view=playlists`, id: modalPlaylist.id }}
+                            inLibrary={libraryIds.has(song.uuid)}
+                            cached={cachedIds.has(song.uuid)}
+                            online={online}
+                            playlists={playlistStubs}
+                            onPlaylistAdd={onRefresh}
+                            onCacheChange={onCacheChange}
+                            onRemove={() => onRowRemoved(song.uuid)}
+                        />
+                    )
+                }}
             />
 
             {menuPl && typeof document !== 'undefined' && createPortal(

@@ -35,6 +35,10 @@ interface SongPickerModalProps {
     disabledItems?: Record<string, string[]>
     showTrackNumber?: boolean
     testId?: string
+    // Draws a row's song in place of the plain artwork and title (the
+    // album and playlist pop-ups use the library's playable row).
+    renderSong?(song: PickerSong): React.ReactNode
+    rowHeight?: number
 }
 
 const ROW_H = 52
@@ -47,6 +51,8 @@ export default function SongPickerModal({
     disabledItems,
     showTrackNumber = false,
     testId,
+    renderSong,
+    rowHeight = ROW_H,
 }: SongPickerModalProps) {
     const allIds = useMemo(() => songs.map(s => s.uuid), [songs])
     const { selected, toggle, selectAll, clearAll, setAll, startDrag, continueDrag, endDrag } = useMultiSelect(allIds)
@@ -81,7 +87,7 @@ export default function SongPickerModal({
     const order = reorderable ? reorderState : sortedSongs
     const setOrder = reorderable ? setReorderState : (() => {}) // no-op for non-reorderable
 
-    const { start, end, totalHeight, offsetTop } = useVirtualList(containerRef, order.length, ROW_H, 3, open)
+    const { start, end, totalHeight, offsetTop } = useVirtualList(containerRef, order.length, rowHeight, 3, open)
 
     // apply initialSelected when modal opens
     useEffect(() => {
@@ -161,7 +167,7 @@ export default function SongPickerModal({
                                     : hasDisabled ? 'select eligible' : 'select all'}
                             </button>
                         )}
-                        <button onClick={onClose} className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 p-2 -m-1 touch-manipulation">
+                        <button onClick={onClose} aria-label="Close" className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 p-2 -m-1 touch-manipulation">
                             <FaTimes size={14} />
                         </button>
                     </div>
@@ -209,8 +215,8 @@ export default function SongPickerModal({
                                                 key={song.uuid}
                                                 data-picker-id={isDisabled ? undefined : song.uuid}
                                                 data-reorder-idx={absIdx}
-                                                style={{ height: ROW_H }}
-                                                className={`flex items-center gap-3 px-4 border-t-2 border-b-2 transition-colors select-none ${
+                                                style={{ height: rowHeight }}
+                                                className={`flex items-center gap-3 ${renderSong ? 'px-1' : 'px-4'} border-t-2 border-b-2 transition-colors select-none ${
                                                     isDropTarget ? 'border-t-sky-500' : 'border-t-transparent'
                                                 } ${isDropAfter ? 'border-b-sky-500' : 'border-b-transparent'} ${isBeingDragged ? 'opacity-40' : ''} ${isDisabled ? 'opacity-40' : isSelected ? 'bg-sky-50 dark:bg-sky-950/30' : 'hover:bg-gray-50 dark:hover:bg-gray-800/50'}`}
                                             >
@@ -241,6 +247,9 @@ export default function SongPickerModal({
                                                     </div>
                                                 )}
 
+                                                {renderSong && !isDisabled ? (
+                                                    <div className="flex-1 min-w-0">{renderSong(song)}</div>
+                                                ) : (<>
                                                 {showTrackNumber && (
                                                     <span className="text-xs text-gray-400 w-5 text-right shrink-0">{sp?.trackNumber ?? ''}</span>
                                                 )}
@@ -261,6 +270,7 @@ export default function SongPickerModal({
                                                         : <p className="text-xs text-gray-400 truncate">{sp?.artistName ?? '—'}</p>
                                                     }
                                                 </div>
+                                                </>)}
                                             </div>
                                         )
                                     })}

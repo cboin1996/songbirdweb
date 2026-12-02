@@ -7,6 +7,7 @@ import { LibrarySong, Playlist, EligibleSong, artworkUrl, songArtworkUrl, fetchL
 import { ArtImage } from '../../components/art-image'
 import { queryKeys } from "../../lib/query-keys"
 import SongPickerModal, { PickerSong } from "../../components/song-picker-modal"
+import CollectionSongRow, { COLLECTION_ROW_H } from "../../components/collection-song-row"
 import { saveSongsOffline, reportSaveResult, uncacheSong, cacheArtworkUrls, refreshSavedArtwork } from "../../lib/offline"
 import { useOfflineSave } from "../../lib/offline-save-context"
 import { useOnline } from "../../lib/use-online"
@@ -257,6 +258,21 @@ export default function LibraryList() {
     const deferredQuery = useDeferredValue(searchQuery)
     const displaySongs = useFilteredSongs(baseSongs, deferredQuery)
     const playlistStubs = useMemo(() => playlists.map(p => ({ id: p.id, name: p.name })), [playlists])
+    const albumModalSongs = useMemo(() => new Map(albumModal?.songs.map(s => [s.uuid, s]) ?? []), [albumModal])
+    const libraryIdSet = useMemo(() => new Set(songs.map(s => s.uuid)), [songs])
+    const handleCacheChange = useCallback((id: string, cached: boolean) => {
+        setCachedIds(prev => {
+            const next = new Set(prev)
+            if (cached) next.add(id)
+            else next.delete(id)
+            return next
+        })
+        if (cached) setSyncPromptIds(prev => prev.filter(x => x !== id))
+    }, [])
+    const handleRowRemoved = useCallback((id: string) => {
+        setStoredSongs(prev => prev?.filter(s => s.uuid !== id))
+        setSyncPromptIds(prev => prev.filter(x => x !== id))
+    }, [])
 
     useEffect(() => {
         // The launch has already listed what is saved, so opening the library does not
@@ -909,7 +925,15 @@ export default function LibraryList() {
 
             {/* Playlists view */}
             {viewMode === 'playlists' && (
-                <PlaylistsView playlists={playlists} onRefresh={refreshPlaylists} />
+                <PlaylistsView
+                    playlists={playlists}
+                    onRefresh={refreshPlaylists}
+                    libraryIds={libraryIdSet}
+                    cachedIds={cachedIds}
+                    online={online}
+                    onCacheChange={handleCacheChange}
+                    onRowRemoved={handleRowRemoved}
+                />
             )}
 
             {/* Sections */}
@@ -1173,6 +1197,24 @@ export default function LibraryList() {
                     songs={albumModal?.songs.map(s => ({ uuid: s.uuid, properties: s.properties, artwork_cached: s.artwork_cached, artwork_updated_at: s.artwork_updated_at })) ?? []}
                     emptyState="no songs"
                     testId="album-modal"
+                    rowHeight={COLLECTION_ROW_H}
+                    renderSong={picked => {
+                        const song = albumModalSongs.get(picked.uuid)
+                        if (!song) return null
+                        return (
+                            <CollectionSongRow
+                                song={song}
+                                source={{ label: albumModal.name, href: `${routes.library}?view=albums&album=${albumModal.id}`, id: `album:${albumModal.id}` }}
+                                inLibrary={libraryIdSet.has(song.uuid)}
+                                cached={cachedIds.has(song.uuid)}
+                                online={online}
+                                playlists={playlistStubs}
+                                onPlaylistAdd={refreshPlaylists}
+                                onCacheChange={handleCacheChange}
+                                onRemove={() => handleRowRemoved(song.uuid)}
+                            />
+                        )
+                    }}
                 />
             )}
 

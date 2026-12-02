@@ -608,4 +608,88 @@ test.describe('player queue', () => {
             await api.dispose()
         }
     })
+
+    // Pop-up rows play the library's way: the tapped song plays now and the
+    // rest of the queue keeps its order; tapping it again pauses.
+    test('album pop-up row: tap plays it with the queue otherwise untouched, tap again pauses', async ({ page }) => {
+        const lib = new LibraryPage(page)
+        const player = new PlayerBar(page)
+        const api = await apiLoginAs(QUEUE_USERNAME, QUEUE_PASSWORD)
+        const serverQueue = async () => (await (await api.get(`${API_V1}/player/state`)).json()).queue as string[]
+        try {
+            await lib.goto()
+            await lib.waitForSongs()
+            const ids = await libraryIds(page)
+            test.skip(ids.length < 2, 'need at least 2 library songs')
+            const started = await playLibraryPaused(page)
+            await expect.poll(serverQueue, { timeout: 10000 }).toHaveLength(ids.length)
+            const before = await serverQueue()
+
+            // An album whose song is not the one playing.
+            await lib.tab('albums').click()
+            const modal = lib.albumModal()
+            const rows = modal.getByTestId('song-card')
+            const albums = lib.albums()
+            await expect(albums.first()).toBeVisible({ timeout: 10000 })
+            for (let i = 0; i < await albums.count(); i++) {
+                await albums.nth(i).click()
+                await expect(rows.first()).toBeVisible({ timeout: 3000 })
+                if ((await rows.first().getByTestId('song-track-name').textContent())!.trim() !== started) break
+                await modal.getByRole('button', { name: 'Close' }).click()
+            }
+            const row = rows.first()
+            const tapped = (await row.getAttribute('data-song-id'))!
+            const name = (await row.getByTestId('song-track-name').textContent())!.trim()
+            expect(name).not.toBe(started)
+
+            await row.click()
+            await expect.poll(() => player.getTrackName(), { timeout: 5000 }).toBe(name)
+            await expect(player.playPause).toHaveAttribute('title', 'pause')
+            await expect.poll(async () => (await serverQueue()).filter(id => id !== tapped), { timeout: 10000 })
+                .toEqual(before.filter(id => id !== tapped))
+
+            await row.click()
+            await expect(player.playPause).toHaveAttribute('title', 'play')
+        } finally {
+            await api.dispose()
+        }
+    })
+
+    test('playlist pop-up row menu: Play next lands after the playing song', async ({ page }) => {
+        const lib = new LibraryPage(page)
+        const api = await apiLoginAs(QUEUE_USERNAME, QUEUE_PASSWORD)
+        const serverState = async () => (await (await api.get(`${API_V1}/player/state`)).json()) as { queue: string[]; queue_index: number }
+        const name = `e2e-popup-${Date.now()}`
+        let playlistId: string | undefined
+        try {
+            await lib.goto()
+            await lib.waitForSongs()
+            const ids = await libraryIds(page)
+            test.skip(ids.length < 3, 'need at least 3 library songs')
+            await playLibraryPaused(page)
+            await expect.poll(async () => (await serverState()).queue.length, { timeout: 10000 }).toBe(ids.length)
+            const { queue, queue_index } = await serverState()
+            const current = queue[queue_index]
+            const target = ids.filter(id => id !== current).at(-1)!
+
+            const pl = await (await api.post(`${API_V1}/playlists`, { data: { name, icon: 'music' } })).json()
+            playlistId = pl.id
+            await api.post(`${API_V1}/playlists/${pl.id}/songs`, { data: { song_uuid: target } })
+
+            // Loaded after the playlist exists; the player comes back from the server.
+            await page.goto(routes.libraryPlaylists)
+            await page.locator('button').filter({ hasText: name }).first().click()
+            const row = page.locator(`[data-reorder-idx] [data-song-id="${target}"]`)
+            await expect(row).toBeVisible({ timeout: 5000 })
+            await lib.kebab(row).click()
+            await lib.kebabMenu().getByRole('button', { name: 'Play next' }).click()
+            await expect.poll(async () => {
+                const s = await serverState()
+                return s.queue[s.queue.indexOf(current) + 1]
+            }, { timeout: 10000 }).toBe(target)
+        } finally {
+            if (playlistId) await api.delete(`${API_V1}/playlists/${playlistId}`)
+            await api.dispose()
+        }
+    })
 })

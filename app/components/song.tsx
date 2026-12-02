@@ -271,10 +271,11 @@ function SongInner({ song, selected, onClick, inLibrary: initialInLibrary, cache
 
     const kebabDropdown = kebabOpen && typeof document !== 'undefined' ? createPortal(
         <>
-            <div className="fixed inset-0 z-40" onClick={() => setKebabOpen(false)} />
+            {/* Above the album and playlist pop-ups (z-80), whose rows have this menu too. */}
+            <div className="fixed inset-0 z-[85]" onClick={() => setKebabOpen(false)} />
             <div
                 data-testid="song-kebab-menu"
-                className="fixed z-50 bg-surface border border-gray-200 dark:border-gray-700 rounded-xl shadow-xl py-1"
+                className="fixed z-[90] bg-surface border border-gray-200 dark:border-gray-700 rounded-xl shadow-xl py-1"
                 style={{ top: kebabPos.top, right: kebabPos.right }}
                 onClick={e => e.stopPropagation()}
             >
