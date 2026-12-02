@@ -1,7 +1,7 @@
 'use client'
 import { useCallback, useMemo } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { addAlbumToLibrary, fetchAlbum, toPlayableSong, type CatalogSong, type DownloadedSong } from '../lib/data'
+import { addAlbumToLibrary, fetchAlbum, fetchMissingTracks, toPlayableSong, type CatalogSong, type DownloadedSong } from '../lib/data'
 import { albumCountLabel } from '../lib/show-more'
 import { queryKeys } from '../lib/query-keys'
 import { routes } from '../lib/routes'
@@ -11,6 +11,7 @@ import { useToast } from './toast'
 import { SongRowsSkeleton } from './skeletons'
 import QueryError from './query-error'
 import Song from './song'
+import SongsSelector from './songs'
 
 function asDownloaded(s: CatalogSong): DownloadedSong {
     return {
@@ -51,6 +52,21 @@ export default function AlbumCatalog({ albumId }: { albumId: string }) {
         },
     })
 
+    const hasProvider = !!data?.album.provider
+    const missingQuery = useQuery({
+        queryKey: ['album-missing', albumId],
+        queryFn: () => fetchMissingTracks(albumId),
+        enabled: hasProvider,
+        retry: false,
+    })
+    const missingTracks = useMemo(
+        () => (missingQuery.data?.missing ?? []).map(properties => ({ properties })),
+        [missingQuery.data],
+    )
+    const itunesFailed = missingQuery.isError || !!missingQuery.data?.error
+    // The lookup refreshes the album's track count from iTunes.
+    const album = missingQuery.data?.album ?? data?.album
+
     const songs = useMemo(() => (data?.songs ?? []).filter(s => s.properties), [data])
     const missing = songs.filter(s => !s.in_library).length
     const source = useMemo(() => ({
@@ -70,7 +86,7 @@ export default function AlbumCatalog({ albumId }: { albumId: string }) {
                 <div className="min-w-0">
                     <h2 className="text-lg font-medium truncate">{data.album.name}</h2>
                     <p className="text-sky-500 font-medium truncate">{data.album.artist}</p>
-                    <p className="text-sm text-gray-500" data-testid="album-count">{albumCountLabel(data.album)}</p>
+                    <p className="text-sm text-gray-500" data-testid="album-count">{albumCountLabel(album ?? data.album)}</p>
                 </div>
                 {missing > 0 && (
                     <button
@@ -98,6 +114,19 @@ export default function AlbumCatalog({ albumId }: { albumId: string }) {
                     />
                 ))}
             </div>
+            {hasProvider && (
+                <div data-testid="album-missing" className="pt-4">
+                    {missingQuery.isLoading ? (
+                        <p className="text-gray-400 text-sm">checking iTunes for missing tracks…</p>
+                    ) : itunesFailed ? (
+                        <p className="text-gray-400 text-sm">{"couldn't check iTunes"}</p>
+                    ) : missingTracks.length > 0 ? (
+                        <SongsSelector songs={missingTracks} label="Missing from Songbird" />
+                    ) : (
+                        <p className="text-gray-400 text-sm">no missing tracks</p>
+                    )}
+                </div>
+            )}
         </section>
     )
 }

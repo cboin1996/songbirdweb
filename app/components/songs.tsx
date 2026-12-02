@@ -12,7 +12,7 @@ import Song from "./song";
 import Spinner from "./spinner";
 import { FaX } from "react-icons/fa6";
 
-export default function Songs({ songs: initialSongs }: { songs: DownloadedSong[] }) {
+export default function Songs({ songs: initialSongs, label = 'iTunes Matches' }: { songs: DownloadedSong[]; label?: string }) {
     const isDesktop = useIsDesktop()
     const noActiveIndex = -1
     const [songs, setSongs] = useState<DownloadedSong[]>(initialSongs)
@@ -105,6 +105,9 @@ export default function Songs({ songs: initialSongs }: { songs: DownloadedSong[]
             setSongs(prev => prev.map((s, i) => i === activeIndex ? updated : s))
             setReadySong(updated)
             queryClient.invalidateQueries({ queryKey: ['index-search'] })
+            // An album's page re-checks what it has and what is still missing.
+            queryClient.invalidateQueries({ queryKey: ['album-catalog'] })
+            queryClient.invalidateQueries({ queryKey: ['album-missing'] })
             setStatus('ready')
         } catch {
             setStatus('error'); setErrorMsg('download failed')
@@ -157,7 +160,7 @@ export default function Songs({ songs: initialSongs }: { songs: DownloadedSong[]
         <div className={activeSong ? 'pb-24' : ''}>
             {songs.length === 0
                 ? <p>no songs found.</p>
-                : renderSection(songs, "iTunes Matches")
+                : renderSection(songs, label)
             }
 
             {activeSong && (

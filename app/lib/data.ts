@@ -1195,6 +1195,8 @@ export type AlbumChoice = { id: string } | { name: string; artist: string }
 export interface AlbumResult extends AlbumSummary {
   in_library_count: number
   song_count: number
+  /** "itunes" when its missing tracks can be checked. */
+  provider?: string | null
 }
 
 export interface AlbumSearchPage {
@@ -1222,6 +1224,18 @@ export interface AlbumDetail {
 
 export async function fetchAlbum(albumId: string): Promise<AlbumDetail | undefined> {
   return await fetchData<AlbumDetail>({ url: `${API_V1}/albums/${encodeURIComponent(albumId)}`, method: 'GET' })
+}
+
+/** iTunes tracks no song on the server stands for; null missing with error: iTunes failed. */
+export interface MissingTracks {
+  album: AlbumResult
+  songs: CatalogSong[]
+  missing: Properties[] | null
+  error: boolean
+}
+
+export async function fetchMissingTracks(albumId: string): Promise<MissingTracks | undefined> {
+  return await fetchData<MissingTracks>({ url: `${API_V1}/albums/${encodeURIComponent(albumId)}/missing`, method: 'GET' })
 }
 
 /** Adds the album's catalog songs you don't have; returns how many. */

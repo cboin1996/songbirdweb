@@ -464,4 +464,48 @@ test.describe('download page', () => {
         // iTunes may drop a row it can't use, so "about 20".
         await expect.poll(() => itunes.getByTestId('song-card').count(), { timeout: 15000 }).toBeGreaterThan(15)
     })
+
+    // --- missing tracks: iTunes is stubbed at the web's API boundary (the API's own
+    // lookup is covered by its integration tests) ---
+
+    test('an iTunes album lists its missing tracks, each opening the per-song download flow; a failed check says so', async ({ page }) => {
+        const api = await apiLoginAs(DOWNLOAD_USERNAME, DOWNLOAD_PASSWORD)
+        const lib = await (await api.get(`${API_V1}/songs/library`)).json()
+        await api.dispose()
+        const song = lib.find((s: any) => s.album)
+        expect(song, 'a seed song on an album').toBeTruthy()
+        const albumId = song.album_id
+
+        // Mark it as an iTunes album, whatever the seed's tags say.
+        await page.route(`**/v1/albums/${albumId}`, async route => {
+            const res = await route.fetch()
+            const body = await res.json()
+            body.album.provider = 'itunes'
+            await route.fulfill({ response: res, json: body })
+        })
+        let failCheck = false
+        await page.route(`**/v1/albums/${albumId}/missing`, async route => {
+            const ghost = {
+                trackName: 'Ghost Track', artistName: 'Band', collectionName: song.album.name,
+                artworkUrl100: '', primaryGenreName: 'Rock', trackNumber: 99, trackCount: 99,
+                collectionId: 123, discNumber: 1, discCount: 1, releaseDate: '2001',
+            }
+            await route.fulfill({ json: {
+                album: { id: albumId, name: song.album.name, artist: song.album.artist, track_count: 99, in_library_count: 1, song_count: 1, provider: 'itunes' },
+                songs: [], missing: failCheck ? null : [ghost], error: failCheck,
+            } })
+        })
+
+        await page.goto(`${routes.downloadAlbum}?album=${albumId}`)
+        const missing = page.getByTestId('album-missing')
+        await expect(missing.getByText('Missing from Songbird')).toBeVisible({ timeout: 10000 })
+        await expect(page.getByTestId('album-count')).toHaveText('in library 1 of 99')
+        await missing.getByTestId('song-card').filter({ hasText: 'Ghost Track' }).click()
+        await expect(page.getByPlaceholder('paste audio url…')).toBeVisible()
+
+        failCheck = true
+        await page.reload()
+        await expect(missing.getByText("couldn't check iTunes")).toBeVisible({ timeout: 10000 })
+        await expect(page.getByTestId('album-catalog').getByTestId('song-card').first()).toBeVisible()
+    })
 })
