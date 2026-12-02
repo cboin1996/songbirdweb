@@ -1223,6 +1223,7 @@ export default function LibraryList() {
                     onClose={() => setAlbumMenu(null)}
                     songs={albumMenu.album.songs}
                     source={albumSource(albumMenu.album)}
+                    share={albumMenu.album.songs[0]?.album_id === albumMenu.album.id ? { kind: 'album', id: albumMenu.album.id } : undefined}
                     before={albumModal?.id === albumMenu.album.id ? [] : [{ label: 'Open', onSelect: () => setAlbumModal(albumMenu.album) }]}
                     after={addAlbumToPlaylistItem(albumMenu.album)}
                 />

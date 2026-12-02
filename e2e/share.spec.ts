@@ -1,6 +1,6 @@
 import { routes, sharePath } from './routes'
 import { test, expect } from './fixtures/test'
-import { login, apiLogin, pickFirstLibrarySong, API_V1, ignoreError } from './helpers'
+import { login, apiLogin, pickFirstLibrarySong, API_V1, ignoreError, uniq } from './helpers'
 
 // Locks in share-link behaviour at keebox-beta-1: kebab "Copy share link"
 // flips to "Link copied!" and creates a token whose /share/[token] page
@@ -72,5 +72,104 @@ test.describe('share links', () => {
         await expect(page.locator('body')).toBeVisible()
         // No song-card on a bogus share page
         await expect(page.getByTestId('song-card')).toHaveCount(0)
+    })
+})
+
+// Album and playlist links: made from the collection menus, shown signed out
+// with artwork and a download per song.
+test.describe('collection share links', () => {
+    test.describe.configure({ mode: 'serial' })
+
+    test.beforeEach(async ({ page }) => {
+        await login(page)
+    })
+
+    async function publicAlbum(api: Awaited<ReturnType<typeof apiLogin>>) {
+        const library = await (await api.get(`${API_V1}/songs/library`)).json()
+        return library.find((s: any) => s.album_id && !s.owner_id && s.properties?.trackName)
+    }
+
+    test('"Copy share link" from an album card and a playlist card menu', async ({ page }) => {
+        await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
+        const api = await apiLogin()
+        const name = uniq('e2e-share')
+        let playlistId: string | null = null
+        try {
+            const song = await publicAlbum(api)
+            test.skip(!song, 'need a public song on an album')
+
+            await page.goto(routes.libraryAlbums)
+            await page.locator(`[data-album-id="${song.album_id}"]`).first().click({ button: 'right' })
+            const menu = page.getByTestId('collection-menu')
+            await menu.getByRole('button', { name: /Copy share link/ }).click()
+            await expect(page.getByText('share link copied')).toBeVisible({ timeout: 10000 })
+            const copied = await page.evaluate(() => navigator.clipboard.readText())
+            expect(copied).toMatch(/\/share\/[0-9a-f-]{36}$/)
+
+            const pl = await (await api.post(`${API_V1}/playlists`, { data: { name, icon: 'music' } })).json()
+            playlistId = pl.id
+            await page.goto(routes.libraryPlaylists)
+            const tile = page.locator('button').filter({ hasText: name }).first()
+            await tile.click({ button: 'right' })
+            await menu.getByRole('button', { name: /Copy share link/ }).click()
+            await expect.poll(() => page.evaluate(() => navigator.clipboard.readText()), { timeout: 10000 }).not.toBe(copied)
+        } finally {
+            if (playlistId) await api.delete(`${API_V1}/playlists/${playlistId}`)
+            await api.dispose()
+        }
+    })
+
+    test('signed out: an album link lists its songs with artwork and downloads one', async ({ page, browser }) => {
+        const api = await apiLogin()
+        try {
+            const song = await publicAlbum(api)
+            test.skip(!song, 'need a public song on an album')
+            const { token } = await (await api.post(`${API_V1}/share/albums/${song.album_id}`)).json()
+
+            const anon = await browser.newContext()
+            const visitor = await anon.newPage()
+            try {
+                await visitor.goto(sharePath(token))
+                const row = visitor.locator(`[data-testid="share-song-row"][data-song-id="${song.uuid}"]`)
+                await expect(row).toBeVisible({ timeout: 10000 })
+                await expect(row).toContainText(song.properties.trackName)
+                await expect(row.locator(`img[src*="/v1/share/${token}/songs/${song.uuid}/artwork/thumb/"]`)).toHaveCount(1)
+                const thumb = await visitor.request.get(`/v1/share/${token}/songs/${song.uuid}/artwork/thumb/0`, { maxRedirects: 0 })
+                expect([200, 302]).toContain(thumb.status())
+
+                const [download] = await Promise.all([
+                    visitor.waitForEvent('download'),
+                    row.getByTestId('share-song-download').click(),
+                ])
+                expect(download.suggestedFilename()).toMatch(/\.(m4a|mp3)$/)
+            } finally {
+                await anon.close()
+            }
+        } finally {
+            await api.dispose()
+        }
+    })
+
+    test('a playlist link with no public songs left says the link expired', async ({ browser }) => {
+        const api = await apiLogin()
+        let playlistId: string | null = null
+        try {
+            const song = await publicAlbum(api)
+            test.skip(!song, 'need a public song')
+            const pl = await (await api.post(`${API_V1}/playlists`, { data: { name: uniq('e2e-share'), icon: 'music' } })).json()
+            playlistId = pl.id
+            await api.post(`${API_V1}/playlists/${pl.id}/songs`, { data: { song_uuid: song.uuid } })
+            const { token } = await (await api.post(`${API_V1}/share/playlists/${pl.id}`)).json()
+            await api.delete(`${API_V1}/playlists/${pl.id}/songs/${song.uuid}`)
+
+            const anon = await browser.newContext()
+            const visitor = await anon.newPage()
+            await visitor.goto(sharePath(token))
+            await expect(visitor.getByText('Link expired')).toBeVisible({ timeout: 10000 })
+            await anon.close()
+        } finally {
+            if (playlistId) await api.delete(`${API_V1}/playlists/${playlistId}`)
+            await api.dispose()
+        }
     })
 })

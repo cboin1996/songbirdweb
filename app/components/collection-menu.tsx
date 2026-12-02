@@ -2,7 +2,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { PlayableSong } from '../lib/data'
-import { removeServerOfflineSong } from '../lib/data'
+import { createCollectionShareToken, removeServerOfflineSong, type ShareCollectionKind } from '../lib/data'
+import { copyText, shareUrl } from '../lib/clipboard'
 import { uncacheSong } from '../lib/offline'
 import { useOfflineSave } from '../lib/offline-save-context'
 import { useOnline } from '../lib/use-online'
@@ -31,15 +32,17 @@ const itemClass = 'whitespace-nowrap block w-full text-left px-3 py-2 text-sm ho
  * right-click or long-press. `songs` is null while a playlist's songs load.
  * Above the pop-ups (z-80), like the song menu.
  */
-export default function CollectionMenu({ pos, onClose, songs, source, before = [], after = [] }: {
+export default function CollectionMenu({ pos, onClose, songs, source, share, before = [], after = [] }: {
     pos: MenuPos
     onClose: () => void
     songs: CollectionSong[] | null
     source: CollectionSource
+    /** What "Copy share link" shares; left out, the item is too (an unknown album). */
+    share?: { kind: ShareCollectionKind; id: string }
     before?: MenuItem[]
     after?: MenuItem[]
 }) {
-    const items = [...before, ...useCollectionItems(songs, source), ...after]
+    const items = [...before, ...useCollectionItems(songs, source, share), ...after]
     const [openChild, setOpenChild] = useState<string | null>(null)
     const ref = useRef<HTMLDivElement>(null)
     const [place, setPlace] = useState({ top: pos.y + 4, left: Math.max(4, Math.min(pos.x, window.innerWidth - MENU_W - 4)) })
@@ -102,7 +105,11 @@ export default function CollectionMenu({ pos, onClose, songs, source, before = [
 }
 
 /** Play next, Play last and Save / Remove offline for a whole collection. */
-function useCollectionItems(songs: CollectionSong[] | null, source: CollectionSource): MenuItem[] {
+function useCollectionItems(
+    songs: CollectionSong[] | null,
+    source: CollectionSource,
+    share?: { kind: ShareCollectionKind; id: string },
+): MenuItem[] {
     const { queueSongs } = usePlayerActions()
     const { cachedIds, setCachedIds, cacheSongsById, savingAll } = useOfflineSave()
     const online = useOnline()
@@ -137,7 +144,23 @@ function useCollectionItems(songs: CollectionSong[] | null, source: CollectionSo
                 disabled: !online || savingAll || songs.length === 0,
                 onSelect: () => { void cacheSongsById(songs.filter(s => !cachedIds.has(s.uuid))) },
             },
+        ...(share ? [{
+            label: 'Copy share link',
+            hint: 'public songs only · expires in a day',
+            disabled: !online,
+            onSelect: () => { void copyShareLink(share) },
+        }] : []),
     ]
+
+    async function copyShareLink(target: { kind: ShareCollectionKind; id: string }) {
+        try {
+            const { token } = await createCollectionShareToken(target.kind, target.id)
+            await copyText(shareUrl(token))
+            showToast('share link copied')
+        } catch {
+            showToast('could not create a share link', true)
+        }
+    }
 }
 
 /**

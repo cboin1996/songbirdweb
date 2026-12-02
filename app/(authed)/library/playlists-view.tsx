@@ -384,6 +384,7 @@ export default function PlaylistsView({
                     onClose={() => setMenu(null)}
                     songs={menu.songs}
                     source={source(menu.pl)}
+                    share={{ kind: 'playlist', id: menu.pl.id }}
                     after={menu.header ? [] : [
                         { label: 'Rename', onSelect: () => { void startRename(menu.pl) } },
                         { label: 'Open', onSelect: () => { void openModal(menu.pl) } },

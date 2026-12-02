@@ -138,6 +138,8 @@ describe('which requests the middleware sees', () => {
     it.each([
         '/v1/songs/library', '/v1/player/state', '/v1/library/abc/position',
         '/v1/auth/refresh', '/v1/share/tok/info', '/_next/static/chunk.js', '/sw.js',
+        // A collection link's per-song routes stay anonymous, as a song link's do.
+        '/v1/share/tok/songs/abc/download', '/v1/share/tok/songs/abc/artwork/thumb/0',
     ])('skips %s', (path) => {
         expect(matcher.test(path)).toBe(false)
     })

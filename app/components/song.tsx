@@ -4,6 +4,7 @@ import { memo, useRef, useState, useEffect } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import { createPortal } from "react-dom";
 import { useQueryClient } from "@tanstack/react-query";
+import { copyText, shareUrl } from "../lib/clipboard";
 import { addToLibrary, removeFromLibrary, downloadSongToFile, createShareToken, DownloadedSong, songArtworkUrl, artworkUrl, addSongToPlaylist, addServerOfflineSong, removeServerOfflineSong } from "../lib/data";
 import { queryKeys } from "../lib/query-keys";
 import { cacheSong, uncacheSong } from "../lib/offline";
@@ -198,21 +199,7 @@ function SongInner({ song, selected, onClick, inLibrary: initialInLibrary, cache
         if (!song.songId) return
         try {
             const result = await createShareToken(song.songId)
-            const url = `${window.location.origin}/share/${result.token}`
-            try {
-                await navigator.clipboard.writeText(url)
-            } catch {
-                // Clipboard API fails on mobile when the user gesture is consumed by the
-                // preceding await. Fall back to a temporary input element.
-                const el = document.createElement('input')
-                el.value = url
-                el.style.position = 'fixed'
-                el.style.opacity = '0'
-                document.body.appendChild(el)
-                el.select()
-                document.execCommand('copy')
-                document.body.removeChild(el)
-            }
+            await copyText(shareUrl(result.token))
             setCopied(true)
             setTimeout(() => setCopied(false), 2000)
         } catch {

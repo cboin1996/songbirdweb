@@ -1,6 +1,7 @@
 import Image from "next/image"
 import { fetchShareInfo, fetchCurrentUser } from "../../lib/data"
 import ShareActions from "./share-actions"
+import CollectionShare from "./collection-share"
 import { PlayerProvider } from "../../components/player"
 
 export const dynamic = 'force-dynamic';
@@ -19,6 +20,8 @@ export default async function SharePage({ params }: { params: Promise<{ token: s
             </main>
         )
     }
+
+    if (info.kind === 'album' || info.kind === 'playlist') return <CollectionShare token={token} info={info} />
 
     const p = info.properties
     // Relative URL hits Next.js's /v1 proxy (app/v1/[...path]/route.ts),
@@ -48,7 +51,7 @@ export default async function SharePage({ params }: { params: Promise<{ token: s
                     )}
                 </div>
 
-                {user && p ? (
+                {user && p && info.song_id ? (
                     // PlayerProvider scoped here only (not in root layout) so anon
                     // visitors don't trigger authenticated background fetches.
                     <PlayerProvider>

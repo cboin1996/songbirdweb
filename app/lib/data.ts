@@ -1090,12 +1090,32 @@ export interface ShareToken {
   expires_at: string
 }
 
-export interface ShareInfo {
-  token: string
-  expires_at: string
+export interface SharedSong {
   song_id: string
   properties: Properties | null
   artwork_updated_at?: number | null
+}
+
+/** A song link (kind "song": song_id, properties) or an album / playlist link (name, songs). */
+export interface ShareInfo {
+  token: string
+  expires_at: string
+  kind?: 'song' | 'album' | 'playlist'
+  song_id: string | null
+  properties: Properties | null
+  artwork_updated_at?: number | null
+  name?: string | null
+  artist?: string | null
+  songs?: SharedSong[] | null
+}
+
+export type ShareCollectionKind = 'album' | 'playlist'
+
+/** A 1-day link to an album (anyone who can see it) or a playlist (its owner). */
+export async function createCollectionShareToken(kind: ShareCollectionKind, id: string): Promise<ShareToken> {
+  const result = await fetchData<ShareToken>({ url: `${API_V1}/share/${kind}s/${encodeURIComponent(id)}`, method: 'POST' })
+  if (!result) throw new FetchError('failed to create share token')
+  return result
 }
 
 export async function createShareToken(songId: string): Promise<ShareToken> {
@@ -1105,7 +1125,8 @@ export async function createShareToken(songId: string): Promise<ShareToken> {
 }
 
 export async function fetchShareInfo(token: string): Promise<ShareInfo | undefined> {
-  return fetchData<ShareInfo>({ url: `${API_V1}/share/${token}/info`, method: 'GET', silentStatuses: [404] })
+  // 404: no such link; 410: expired, or a collection with nothing left to share.
+  return fetchData<ShareInfo>({ url: `${API_V1}/share/${token}/info`, method: 'GET', silentStatuses: [404, 410] })
 }
 
 export interface ImportJobResult {
