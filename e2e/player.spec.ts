@@ -272,6 +272,9 @@ test.describe('player bar', () => {
 
         await lib.playAllBtn.click()
         await player.waitForBar()
+        // With shuffle on, play all starts on a random song; this checks the first.
+        await player.ensureShuffleOff()
+        await lib.playAllBtn.click()
 
         const contextLink = player.contextLink(/from library/i)
         await expect(contextLink).toBeVisible({ timeout: 5000 })

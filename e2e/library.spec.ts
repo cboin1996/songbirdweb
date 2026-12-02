@@ -364,6 +364,39 @@ test.describe('library page', () => {
         , { timeout: 10000 }).toBe('once')
     })
 
+    test('play all starts on the first song with shuffle off, and on a random one with shuffle on', async ({ page }) => {
+        const lib = new LibraryPage(page)
+        const player = new PlayerBar(page)
+        await lib.goto()
+        await lib.waitForSongs()
+        const cards = page.getByTestId('song-card')
+        test.skip(await cards.count() < 4, 'library too small to tell a random start from the first')
+        const firstCardText = (await cards.first().textContent()) ?? ''
+        const names = await cards.allTextContents()
+
+        await lib.playAllBtn.click()
+        await player.waitForBar()
+        await player.ensureShuffleOff()
+        await lib.playAllBtn.click()
+        await expect.poll(async () => firstCardText.includes(await player.getTrackName())).toBe(true)
+
+        await player.shuffle.click()
+        await expect(player.shuffle).toHaveAttribute('aria-pressed', 'true')
+        try {
+            const starts = new Set<string>()
+            for (let i = 0; i < 6; i++) {
+                await lib.playAllBtn.click()
+                const name = await player.getTrackName()
+                expect(names.some(n => n.includes(name)), `"${name}" is in the library`).toBe(true)
+                starts.add(name)
+            }
+            expect(starts.size, 'six shuffled starts all landed on one song').toBeGreaterThan(1)
+        } finally {
+            await player.shuffle.click()
+            await expect(player.shuffle).toHaveAttribute('aria-pressed', 'false')
+        }
+    })
+
     // === Letter rail active-letter highlight ===
 
     test('letter rail highlights first present letter on initial load', async ({ page }) => {

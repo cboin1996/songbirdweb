@@ -7,6 +7,7 @@ import {
     fetchPlaylistSongs, bulkRemoveSongsFromPlaylist, reorderPlaylistSongs,
 } from '../../lib/data'
 import { usePlayer } from '../../components/player'
+import { useStartSong } from '../../components/use-start-song'
 import {
     FaPlay, FaPause, FaPlus, FaTimes, FaMusic,
     FaHeadphones, FaHeart, FaStar, FaList, FaFire, FaBolt, FaGlobe, FaDrum, FaGuitar,
@@ -68,6 +69,7 @@ export default function PlaylistsView({
     onRefresh: () => void
 }) {
     const { play, pause, isPlaying, playContext } = usePlayer()
+    const startSong = useStartSong()
     const [newName, setNewName] = useState('')
     const [newIcon, setNewIcon] = useState('music')
     const [creating, setCreating] = useState(false)
@@ -183,7 +185,8 @@ export default function PlaylistsView({
         const playable = songs.filter(s => s.properties)
         if (!playable.length) return
         if (playContext?.id === pl.id && isPlaying) { pause(); return }
-        const first = playable[0]
+        const first = startSong(playable)
+        if (!first) return
         const ctx = { label: `Playlist · ${pl.name}`, href: `${routes.library}?view=playlists`, id: pl.id }
         play(
             { uuid: first.uuid, properties: first.properties!, artwork_cached: first.artwork_cached, artwork_updated_at: first.artwork_updated_at, source: ctx },

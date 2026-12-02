@@ -41,6 +41,12 @@ export class PlayerBar {
         await expect(this.trackName).not.toBeEmpty({ timeout })
     }
 
+    /** Turn shuffle off if a saved state left it on (play-everything then starts on the first song). */
+    async ensureShuffleOff() {
+        if (await this.shuffle.getAttribute('aria-pressed') === 'true') await this.shuffle.click()
+        await expect(this.shuffle).toHaveAttribute('aria-pressed', 'false')
+    }
+
     async getTrackName() {
         return (await this.trackName.textContent())?.trim() ?? ''
     }

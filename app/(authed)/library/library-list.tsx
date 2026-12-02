@@ -15,6 +15,7 @@ import { isOffline } from "../../lib/offline-signal"
 import { useRenderCount } from "../../lib/perf"
 import Song from "../../components/song"
 import { usePlayerActions, usePlayerSelector } from "../../components/player"
+import { useStartSong } from "../../components/use-start-song"
 import { routes } from "../../lib/routes"
 import { EVENTS } from "../../lib/events"
 import { FaPlay, FaPause, FaSyncAlt, FaCloudDownloadAlt, FaCloudUploadAlt, FaMusic, FaBookmark, FaDownload, FaListUl } from "react-icons/fa"
@@ -182,6 +183,7 @@ export default function LibraryList() {
     const currentId = usePlayerSelector(s => s.current?.uuid)
     const isPlaying = usePlayerSelector(s => s.isPlaying)
     const playContextId = usePlayerSelector(s => s.playContext?.id)
+    const startSong = useStartSong()
     const sectionRefs = useRef<Record<string, HTMLElement | null>>({})
     const stickyHeaderRef = useRef<HTMLDivElement | null>(null)
     // Crossing the breakpoint re-renders every row (compact vs full); deferred, that work
@@ -446,13 +448,13 @@ export default function LibraryList() {
         const ctx = { ...baseCtx, id: viewMode === 'songs' ? 'library' : viewMode }
         if (viewMode === 'albums') {
             // Albums: source = album view (not per-song), keep generic ctx
-            const allAlbumSongs = [...albumGrouped.values()].flat().flatMap(a => a.songs)
-            const first = allAlbumSongs[0]
+            const allAlbumSongs = [...albumGrouped.values()].flat().flatMap(a => a.songs).filter(s => s.properties)
+            const first = startSong(allAlbumSongs)
             if (!first?.properties) return
             const queue = allAlbumSongs.filter(s => s.properties).map(s => ({ uuid: s.uuid, properties: s.properties!, last_position: s.last_position, last_played_at: s.last_played_at, artwork_cached: s.artwork_cached, artwork_updated_at: s.artwork_updated_at, source: ctx }))
             play({ uuid: first.uuid, properties: first.properties, last_position: first.last_position, last_played_at: first.last_played_at, artwork_cached: first.artwork_cached, artwork_updated_at: first.artwork_updated_at, source: ctx }, queue, ctx)
         } else {
-            const first = allSortedSongs[0]
+            const first = startSong(allSortedSongs.filter(s => s.properties))
             if (!first?.properties) return
             const queue = allSortedSongs.filter(s => s.properties).map(s => ({ uuid: s.uuid, properties: s.properties!, last_position: s.last_position, last_played_at: s.last_played_at, artwork_cached: s.artwork_cached, artwork_updated_at: s.artwork_updated_at, source: { ...ctx, href: withSong(baseCtx.href, s.uuid) } }))
             play({ uuid: first.uuid, properties: first.properties, last_position: first.last_position, last_played_at: first.last_played_at, artwork_cached: first.artwork_cached, artwork_updated_at: first.artwork_updated_at, source: { ...ctx, href: withSong(baseCtx.href, first.uuid) } }, queue, ctx)
@@ -465,7 +467,7 @@ export default function LibraryList() {
             isPlaying ? pause() : resume()
             return
         }
-        const first = album.songs[0]
+        const first = startSong(album.songs.filter(s => s.properties))
         if (!first?.properties) return
         const ctx = { label: album.name, href: `${routes.library}?view=albums&album=${album.id}`, id: ctxId }
         const queue = album.songs.filter(s => s.properties).map(s => ({ uuid: s.uuid, properties: s.properties!, last_position: s.last_position, last_played_at: s.last_played_at, artwork_cached: s.artwork_cached, artwork_updated_at: s.artwork_updated_at, source: ctx }))
