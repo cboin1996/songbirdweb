@@ -30,6 +30,12 @@ export default function Songs({ songs: initialSongs }: { songs: DownloadedSong[]
     })
     const libraryIds = useMemo(() => new Set(libraryEntries.map(e => e.song_id)), [libraryEntries])
 
+    // "Show more" hands in a longer list: append its new tail, keeping the rows
+    // already shown (and any download made from them) as they are.
+    useEffect(() => {
+        setSongs(prev => initialSongs.length > prev.length ? [...prev, ...initialSongs.slice(prev.length)] : prev)
+    }, [initialSongs])
+
     useEffect(() => {
         if (activeIndex !== noActiveIndex && status === 'idle') {
             setTimeout(() => inputRef.current?.focus(), 50)

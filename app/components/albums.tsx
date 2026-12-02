@@ -4,6 +4,7 @@ import { AlbumProps, DownloadedSong, downloadSongViaUrl, fetchSong, tagSong } fr
 import Album from "./album";
 import { useRouter, useSearchParams } from "next/navigation";
 import { routes } from "../lib/routes";
+import { ITUNES_MAX } from "../lib/show-more";
 export default function Albums({ albums }: { albums: AlbumProps[] }) {
     const searchParams = useSearchParams()
 
@@ -21,7 +22,7 @@ export default function Albums({ albums }: { albums: AlbumProps[] }) {
         params.set('query', activeAlbum.collectionId.toString())
         params.set('lookup', "true")
         params.set('mode', "song")
-        params.set('limit', activeAlbum.trackCount.toString())
+        params.set('limit', String(Math.min(activeAlbum.trackCount, ITUNES_MAX)))
         router.push(`${routes.downloadSong}?${params.toString()}`)
     }
 

@@ -781,8 +781,9 @@ export async function fetchPropertiesFromItunes(
 export async function fetchAlbumFromItunes(
   query: string,
   lookup: boolean = false,
+  limit: number = 10,
 ): Promise<AlbumProps[] | undefined> {
-  const params = new URLSearchParams({ query, lookup: lookup.toString(), mode: "album" });
+  const params = new URLSearchParams({ query, lookup: lookup.toString(), mode: "album", limit: String(limit) });
   return fetchData<AlbumProps[]>({
     url: `${ITUNES_SEARCH_URL}?${params.toString()}`,
     method: "GET",
@@ -802,8 +803,9 @@ interface IndexedProperties {
 
 export async function fetchPropertiesFromIndex(
   query: string,
+  limit: number = 50,
 ): Promise<DownloadedSong[] | undefined> {
-  const params = new URLSearchParams({ query });
+  const params = new URLSearchParams({ query, limit: String(limit) });
   const result = await fetchData<IndexedProperties[]>({
     url: `${TAGGING_URL}?${params.toString()}`,
     method: "GET",
@@ -1189,9 +1191,43 @@ export interface EditParams {
 /** An existing album by id, or a new album by name (artist '' = the track artist). */
 export type AlbumChoice = { id: string } | { name: string; artist: string }
 
+/** A search result or an opened album, with what "in library X of Y" needs. */
+export interface AlbumResult extends AlbumSummary {
+  in_library_count: number
+  song_count: number
+}
+
 export interface AlbumSearchPage {
-  items: AlbumSummary[]
+  items: AlbumResult[]
   has_more: boolean
+}
+
+export interface CatalogSong {
+  uuid: string
+  url: string
+  properties: Properties | null
+  artwork_cached: boolean
+  artwork_updated_at: number | null
+  owner_id: string | null
+  source: string | null
+  album_id: string | null
+  in_library: boolean
+}
+
+/** The album's catalog list: your songs on it, then public ones you don't have. */
+export interface AlbumDetail {
+  album: AlbumResult
+  songs: CatalogSong[]
+}
+
+export async function fetchAlbum(albumId: string): Promise<AlbumDetail | undefined> {
+  return await fetchData<AlbumDetail>({ url: `${API_V1}/albums/${encodeURIComponent(albumId)}`, method: 'GET' })
+}
+
+/** Adds the album's catalog songs you don't have; returns how many. */
+export async function addAlbumToLibrary(albumId: string): Promise<number> {
+  const res = await fetchData<{ added: number }>({ url: `${API_V1}/albums/${encodeURIComponent(albumId)}/library`, method: 'POST' })
+  return res?.added ?? 0
 }
 
 /** Albums the caller can see whose name or artist contains `q`, by name. */

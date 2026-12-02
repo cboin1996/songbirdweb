@@ -401,4 +401,67 @@ test.describe('download page', () => {
             }
         })
     }
+
+    // --- album search: the server's albums first, then iTunes ---
+
+    test('album search lists a server album with its count, opens it, and adds it to the library', async ({ page }) => {
+        const api = await apiLoginAs(DOWNLOAD_USERNAME, DOWNLOAD_PASSWORD)
+        let removed: string | null = null
+        try {
+            const lib = await (await api.get(`${API_V1}/songs/library`)).json()
+            // A public seed song on an album: out of the library, its album stays visible.
+            const song = lib.find((s: any) => s.album && !s.owner_id)
+            expect(song, 'a public seed song on an album').toBeTruthy()
+            const album = song.album
+            const onAlbum = lib.filter((s: any) => s.album_id === album.id).length
+            for (const s of lib.filter((s: any) => s.album_id === album.id)) {
+                expect((await api.delete(`${API_V1}/library/${s.uuid}`)).ok()).toBe(true)
+            }
+            removed = song.uuid
+
+            const dl = new DownloadPage(page)
+            await dl.goto()
+            await dl.albumBtn.click()
+            await page.getByTestId('download-search').fill(album.name)
+            const result = page.locator(`[data-server-album="${album.id}"]`)
+            await expect(result).toBeVisible({ timeout: 10000 })
+            const before = album.track_count ? `in library 0 of ${album.track_count}` : `${onAlbum} ${onAlbum === 1 ? 'song' : 'songs'}`
+            await expect(result.getByTestId('album-count')).toHaveText(before)
+            // iTunes follows.
+            await expect(page.getByRole('button', { name: `search iTunes for "${album.name}" →` })).toBeVisible()
+
+            await result.click()
+            await expect(page).toHaveURL(new RegExp(`album=${album.id}`))
+            const catalog = page.getByTestId('album-catalog')
+            await expect(catalog).toBeVisible()
+            await expect(catalog.getByTestId('song-card').first()).toBeVisible()
+            await catalog.getByTestId('album-add-to-library').click()
+            await expect(catalog.getByTestId('album-add-to-library')).toHaveCount(0)
+            if (album.track_count) await expect(catalog.getByTestId('album-count')).toHaveText(`in library ${onAlbum} of ${album.track_count}`)
+            const after = await (await api.get(`${API_V1}/songs/library`)).json()
+            expect(after.some((s: any) => s.uuid === song.uuid)).toBe(true)
+            removed = null
+        } finally {
+            if (removed) await api.post(`${API_V1}/library/${removed}`)
+            await api.dispose()
+        }
+    })
+
+    test('show more: server song results grow by 10, iTunes results by 10', async ({ page }) => {
+        const dl = new DownloadPage(page)
+        await dl.goto()
+        await page.getByTestId('download-search').fill('e')
+        const instant = page.getByTestId('instant-results').getByTestId('song-card')
+        await expect(instant).toHaveCount(6, { timeout: 10000 })
+        await page.getByTestId('instant-results').getByTestId('show-more').click()
+        await expect.poll(() => instant.count(), { timeout: 10000 }).toBeGreaterThan(6)
+
+        await dl.gotoSongSearch('love')
+        const itunes = page.getByTestId('itunes-results')
+        await expect(itunes.getByTestId('song-card')).toHaveCount(10, { timeout: 15000 })
+        await itunes.getByTestId('show-more').click()
+        await expect(page).toHaveURL(/limit=20/)
+        // iTunes may drop a row it can't use, so "about 20".
+        await expect.poll(() => itunes.getByTestId('song-card').count(), { timeout: 15000 }).toBeGreaterThan(15)
+    })
 })
