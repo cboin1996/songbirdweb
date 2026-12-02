@@ -1109,6 +1109,20 @@ export interface ShareInfo {
   songs?: SharedSong[] | null
 }
 
+/** Signed in: a collection link's public songs into your library. Returns how many were new. */
+export async function addSharedToLibrary(token: string): Promise<number> {
+  const result = await fetchData<{ added: number }>({ url: `${API_V1}/share/${token}/library`, method: 'POST' })
+  if (!result) throw new FetchError('failed to add to library')
+  return result.added
+}
+
+/** Signed in: copy a playlist link into a playlist of your own (and its songs into your library). */
+export async function saveSharedPlaylist(token: string): Promise<{ id: string; name: string }> {
+  const result = await fetchData<{ id: string; name: string }>({ url: `${API_V1}/share/${token}/playlist`, method: 'POST' })
+  if (!result) throw new FetchError('failed to save the playlist')
+  return result
+}
+
 export type ShareCollectionKind = 'album' | 'playlist'
 
 /** A 1-day link to an album (anyone who can see it) or a playlist (its owner). */

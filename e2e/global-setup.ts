@@ -54,6 +54,8 @@ const OFFLINE_ART_USER = `${OFFLINE_USER}-art`
 const OFFLINE_LIBRARY_USER = `${OFFLINE_USER}-lib`
 const PREFETCH_USER = `${OFFLINE_USER}-prefetch`
 const OFFLINE_TABS_USER = `${OFFLINE_USER}-tabs`
+// Visits shared albums and playlists signed in: adding from a link changes its library.
+const SHARE_VISITOR_USER = `${OFFLINE_USER}-share`
 
 // Songs to import into the test user's library. no-tags.mp3 is intentionally
 // excluded — it's used by import.spec.ts to test the failed-import path.
@@ -212,6 +214,7 @@ async function globalSetup(config: FullConfig) {
         { username: OFFLINE_LIBRARY_USER, password: OFFLINE_PASS },
         { username: PREFETCH_USER, password: OFFLINE_PASS },
         { username: OFFLINE_TABS_USER, password: OFFLINE_PASS },
+        { username: SHARE_VISITOR_USER, password: OFFLINE_PASS },
         ...(process.env.E2E_SEED_BENCH ? [{ username: BENCH_USER, password: BENCH_PASS }] : []),
     ]
 
@@ -264,6 +267,7 @@ async function globalSetup(config: FullConfig) {
         seedUser(OFFLINE_LIBRARY_USER, OFFLINE_PASS, 'offline-library-user', workers),
         seedUser(PREFETCH_USER, OFFLINE_PASS, 'prefetch-user', workers),
         seedUser(OFFLINE_TABS_USER, OFFLINE_PASS, 'offline-tabs-user', workers),
+        seedUser(SHARE_VISITOR_USER, OFFLINE_PASS, 'share-visitor-user', workers),
     ])
 }
 

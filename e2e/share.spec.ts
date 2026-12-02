@@ -1,6 +1,6 @@
 import { routes, sharePath } from './routes'
 import { test, expect } from './fixtures/test'
-import { login, apiLogin, pickFirstLibrarySong, API_V1, ignoreError, uniq } from './helpers'
+import { login, apiLogin, apiLoginAs, pickFirstLibrarySong, API_V1, ignoreError, uniq, SHARE_VISITOR_USERNAME, OFFLINE_PASSWORD } from './helpers'
 
 // Locks in share-link behaviour at keebox-beta-1: kebab "Copy share link"
 // flips to "Link copied!" and creates a token whose /share/[token] page
@@ -126,7 +126,7 @@ test.describe('collection share links', () => {
             test.skip(!song, 'need a public song on an album')
             const { token } = await (await api.post(`${API_V1}/share/albums/${song.album_id}`)).json()
 
-            const anon = await browser.newContext()
+            const anon = await browser.newContext({ storageState: { cookies: [], origins: [] } })
             const visitor = await anon.newPage()
             try {
                 await visitor.goto(sharePath(token))
@@ -157,7 +157,7 @@ test.describe('collection share links', () => {
             test.skip(!song, 'need a public song on an album')
             const { token } = await (await api.post(`${API_V1}/share/albums/${song.album_id}`)).json()
 
-            const anon = await browser.newContext()
+            const anon = await browser.newContext({ storageState: { cookies: [], origins: [] } })
             const visitor = await anon.newPage()
             try {
                 await visitor.goto(sharePath(token))
@@ -194,7 +194,7 @@ test.describe('collection share links', () => {
             const { token } = await (await api.post(`${API_V1}/share/playlists/${pl.id}`)).json()
             await api.delete(`${API_V1}/playlists/${pl.id}/songs/${song.uuid}`)
 
-            const anon = await browser.newContext()
+            const anon = await browser.newContext({ storageState: { cookies: [], origins: [] } })
             const visitor = await anon.newPage()
             await visitor.goto(sharePath(token))
             await expect(visitor.getByText('Link expired')).toBeVisible({ timeout: 10000 })
@@ -202,6 +202,61 @@ test.describe('collection share links', () => {
         } finally {
             if (playlistId) await api.delete(`${API_V1}/playlists/${playlistId}`)
             await api.dispose()
+        }
+    })
+})
+
+// A signed-in visitor gets the library's pop-up: play, add the songs, and copy
+// a playlist. Its own user: adding from a link changes the library.
+test.describe('collection share links, signed in', () => {
+    test.describe.configure({ mode: 'serial' })
+    test.use({ authUser: 'share-visitor-user' })
+
+    test('play, add all to library, and save as my playlist', async ({ page }) => {
+        test.setTimeout(90000)
+        const owner = await apiLogin()
+        const visitor = await apiLoginAs(SHARE_VISITOR_USERNAME, OFFLINE_PASSWORD)
+        let playlistId: string | null = null
+        try {
+            const library = await (await owner.get(`${API_V1}/songs/library`)).json()
+            const picks = library.filter((s: any) => !s.owner_id && s.properties?.trackName).slice(0, 2)
+            test.skip(picks.length < 2, 'need two public songs')
+            const name = uniq('e2e-shared-mix')
+            const pl = await (await owner.post(`${API_V1}/playlists`, { data: { name, icon: 'music' } })).json()
+            playlistId = pl.id
+            await owner.post(`${API_V1}/playlists/${pl.id}/songs/bulk`, { data: { song_uuids: picks.map((s: any) => s.uuid) } })
+            const { token } = await (await owner.post(`${API_V1}/share/playlists/${pl.id}`)).json()
+            // The visitor starts without them.
+            const removed = await visitor.delete(`${API_V1}/library/bulk`, { data: { song_ids: picks.map((s: any) => s.uuid) } })
+            expect(removed.ok(), `library remove returned ${removed.status()}`).toBe(true)
+            const before = (await (await visitor.get(`${API_V1}/songs/library`)).json()).map((s: any) => s.uuid)
+            expect(before).not.toEqual(expect.arrayContaining([picks[0].uuid]))
+
+            await page.goto(sharePath(token))
+            const modal = page.getByTestId('share-collection-modal')
+            await expect(modal).toBeVisible({ timeout: 15000 })
+            await expect(modal.getByText(picks[0].properties.trackName).first()).toBeVisible()
+            await expect(modal.getByTestId('share-add-to-library')).toBeVisible()
+
+            await modal.getByTestId('collection-play').click()
+            await expect.poll(() => page.evaluate(() => [...document.querySelectorAll('audio')].some(a => !a.paused)), { timeout: 15000 }).toBe(true)
+
+            await modal.getByTestId('share-add-to-library').click()
+            await expect(page.getByText('added 2 songs to your library')).toBeVisible({ timeout: 10000 })
+            await expect(modal.getByTestId('share-add-to-library')).toHaveCount(0)
+            const lib = (await (await visitor.get(`${API_V1}/songs/library`)).json()).map((s: any) => s.uuid)
+            expect(lib).toEqual(expect.arrayContaining(picks.map((s: any) => s.uuid)))
+
+            await modal.getByTestId('share-save-playlist').click()
+            await expect(page.getByText(`saved as "${name}"`)).toBeVisible({ timeout: 10000 })
+            const mine = (await (await visitor.get(`${API_V1}/playlists`)).json()).find((p: any) => p.name === name)
+            expect(mine).toBeTruthy()
+            const order = (await (await visitor.get(`${API_V1}/playlists/${mine.id}/songs`)).json()).map((s: any) => s.uuid)
+            expect(order).toEqual(picks.map((s: any) => s.uuid))
+        } finally {
+            if (playlistId) await owner.delete(`${API_V1}/playlists/${playlistId}`)
+            await owner.dispose()
+            await visitor.dispose()
         }
     })
 })

@@ -3,6 +3,9 @@ import { fetchShareInfo, fetchCurrentUser } from "../../lib/data"
 import ShareActions from "./share-actions"
 import CollectionShare from "./collection-share"
 import { PlayerProvider } from "../../components/player"
+import { ToastProvider } from "../../components/toast"
+import { OfflineSaveProvider } from "../../lib/offline-save-context"
+import SignedInCollection from "./signed-in-collection"
 
 export const dynamic = 'force-dynamic';
 
@@ -21,7 +24,17 @@ export default async function SharePage({ params }: { params: Promise<{ token: s
         )
     }
 
-    if (info.kind === 'album' || info.kind === 'playlist') return <CollectionShare token={token} info={info} />
+    if (info.kind === 'album' || info.kind === 'playlist') {
+        if (!user) return <CollectionShare token={token} info={info} />
+        // The library's providers, for this page only, as for a song link.
+        return (
+            <main className="min-h-screen bg-gray-50 dark:bg-gray-950">
+                <ToastProvider><OfflineSaveProvider><PlayerProvider>
+                    <SignedInCollection token={token} info={info} />
+                </PlayerProvider></OfflineSaveProvider></ToastProvider>
+            </main>
+        )
+    }
 
     const p = info.properties
     // Relative URL hits Next.js's /v1 proxy (app/v1/[...path]/route.ts),
