@@ -1,4 +1,5 @@
 'use client'
+import { LONG_PRESS_MS } from '../lib/long-press'
 import { addSongToLibraryCache, removeSongFromLibraryCache } from '../lib/library-cache'
 import { memo, useRef, useState, useEffect } from "react";
 import { useRouter, usePathname } from "next/navigation";
@@ -155,7 +156,7 @@ function SongInner({ song, selected, onClick, inLibrary: initialInLibrary, cache
         longPressTimer.current = setTimeout(() => {
             longPressTimer.current = null
             onLongPress(song.songId!, { clientX, clientY })
-        }, 500)
+        }, LONG_PRESS_MS)
     }
 
     function cancelLongPress() {

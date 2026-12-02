@@ -1,4 +1,5 @@
 'use client'
+import { LONG_PRESS_MS } from '../lib/long-press'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { PlayableSong } from '../lib/data'
@@ -183,7 +184,7 @@ export function useCardMenu(open: (pos: MenuPos) => void) {
             const t = e.touches[0]
             const at = { x: t?.clientX ?? 0, y: t?.clientY ?? 0 }
             cancel()
-            timer.current = setTimeout(() => { timer.current = null; fired.current = true; open(at) }, 500)
+            timer.current = setTimeout(() => { timer.current = null; fired.current = true; open(at) }, LONG_PRESS_MS)
         },
         onTouchEnd: cancel,
         onTouchMove: cancel,

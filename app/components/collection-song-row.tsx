@@ -2,7 +2,7 @@
 import { useRef } from 'react'
 import type { Properties } from '../lib/data'
 import { usePlayerActions, usePlayerSelector } from './player'
-import { isCurrentSelector } from '../lib/player-store'
+import { isCurrentSelector, type PlayContext } from '../lib/player-store'
 import { useToast } from './toast'
 import Song from './song'
 
@@ -19,7 +19,7 @@ export interface CollectionSong {
 /** A pop-up row's height: the library's compact row. */
 export const COLLECTION_ROW_H = 72
 
-export type CollectionSource = { label: string; href: string; id: string }
+export type CollectionSource = PlayContext
 
 /**
  * A song row in an album or playlist pop-up: the library's row, played the

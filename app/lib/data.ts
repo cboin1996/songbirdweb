@@ -1,3 +1,4 @@
+import type { PlayContext } from './player-store'
 import { cacheLibraryData, getCachedData, clearLibraryCache } from './offline-db'
 import { writeIfChanged, forgetLastWritten } from './write-if-changed'
 import { EVENTS } from './events'
@@ -1045,11 +1046,11 @@ function queueWrite(url: string, method: string, body?: unknown): Promise<void> 
   return playerWrites.enqueue(signal => fetchData({ url, method, body, responseType: ResponseTypes.none, signal }).then(() => {}))
 }
 
-export function queueInsert(songId: string, position?: number, source?: { id: string; label: string; href: string }): Promise<void> {
+export function queueInsert(songId: string, position?: number, source?: QueueSource): Promise<void> {
   return queueWrite(`${API_V1}/player/queue`, 'POST', { song_id: songId, position: position ?? null, source: source ?? null })
 }
 
-type QueueSource = { id: string; label: string; href: string }
+type QueueSource = PlayContext
 
 // Play next / play last for many songs in one request, so none are lost.
 export function queueBulkInsert(songs: { uuid: string; source?: QueueSource | null }[], position: 'next' | 'last'): Promise<void> {
