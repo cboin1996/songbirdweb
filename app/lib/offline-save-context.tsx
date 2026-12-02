@@ -6,6 +6,9 @@ import { saveSongsOffline, reportSaveResult, getCachedSongIds, cacheArtworkUrls 
 import { useToast } from '../components/toast'
 import { EVENTS } from './events'
 
+// What a save needs of a song: its id, and its tags and art to keep the artwork too.
+export type SaveableSong = Pick<LibrarySong, 'uuid' | 'properties'> & { artwork_cached?: boolean; artwork_updated_at?: number | null }
+
 interface OfflineSaveProgress {
     done: number
     total: number
@@ -31,7 +34,7 @@ interface OfflineSaveCtx {
     // A song whose file turned out to be missing is no longer saved. Built on the
     // list as it is when this runs, so a save that finished a moment ago is not undone.
     dropSaved: (songId: string) => void
-    cacheSongsById: (songList: LibrarySong[]) => Promise<Set<string>>
+    cacheSongsById: (songList: SaveableSong[]) => Promise<Set<string>>
     refreshCachedIds: () => Promise<Set<string>>
     // The saved list once the launch scan has settled, for a page that wants it
     // without opening every file again: it includes the saves and drops since launch.
@@ -129,7 +132,7 @@ export function OfflineSaveProvider({ children }: { children: React.ReactNode })
         return () => window.removeEventListener('beforeunload', handler)
     }, [savingAll])
 
-    const cacheSongsById = useCallback(async (songList: LibrarySong[]) => {
+    const cacheSongsById = useCallback(async (songList: SaveableSong[]) => {
         const byId = new Map(songList.map(s => [s.uuid, s]))
         setSavingAll(true)
         setProgress({ done: 0, total: songList.length })

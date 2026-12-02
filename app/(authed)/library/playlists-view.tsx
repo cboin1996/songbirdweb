@@ -1,6 +1,5 @@
 'use client'
 import { useMemo, useState } from 'react'
-import { createPortal } from 'react-dom'
 import {
     Playlist, PlaylistSong,
     createPlaylist, renamePlaylist, deletePlaylist,
@@ -16,6 +15,7 @@ import {
 import { routes } from '../../lib/routes'
 import SongPickerModal, { PickerSong } from '../../components/song-picker-modal'
 import CollectionSongRow, { COLLECTION_ROW_H } from '../../components/collection-song-row'
+import CollectionMenu, { CollectionHeaderActions, useCardMenu, type MenuPos } from '../../components/collection-menu'
 
 const PLAYLIST_ICONS: Record<string, React.ComponentType<{ size?: number; className?: string }>> = {
     music: FaMusic,
@@ -62,6 +62,16 @@ function IconPicker({ value, onChange }: { value: string; onChange: (k: string) 
     )
 }
 
+// A card that opens on a tap and shows its menu on right-click or long-press.
+function CardButton({ onOpen, onMenu, className, children }: { onOpen: () => void; onMenu: (pos: MenuPos) => void; className: string; children: React.ReactNode }) {
+    const { consumeClick, ...menuHandlers } = useCardMenu(onMenu)
+    return (
+        <button onClick={() => { if (!consumeClick()) onOpen() }} {...menuHandlers} className={className}>
+            {children}
+        </button>
+    )
+}
+
 export default function PlaylistsView({
     playlists,
     onRefresh,
@@ -79,7 +89,7 @@ export default function PlaylistsView({
     onCacheChange: (songId: string, cached: boolean) => void
     onRowRemoved: (songId: string) => void
 }) {
-    const { play, pause, isPlaying, playContext } = usePlayer()
+    const { play, pause, resume, isPlaying, playContext } = usePlayer()
     const startSong = useStartSong()
     const [newName, setNewName] = useState('')
     const [newIcon, setNewIcon] = useState('music')
@@ -98,9 +108,8 @@ export default function PlaylistsView({
     const [renameValue, setRenameValue] = useState('')
     const [renameIcon, setRenameIcon] = useState('music')
 
-    // context menu
-    const [menuPl, setMenuPl] = useState<Playlist | null>(null)
-    const [menuPos, setMenuPos] = useState({ top: 0, left: 0 })
+    // card / header menu; songs is null while they load
+    const [menu, setMenu] = useState<{ pl: Playlist; pos: MenuPos; songs: PlaylistSong[] | null; header: boolean } | null>(null)
 
     async function openModal(pl: Playlist) {
         setLoadingId(pl.id)
@@ -153,19 +162,21 @@ export default function PlaylistsView({
         } catch {}
     }
 
-    function openContextMenu(pl: Playlist, e: React.MouseEvent) {
-        e.preventDefault()
-        e.stopPropagation()
-        const menuW = 140
-        setMenuPos({
-            top: e.clientY + 4,
-            left: Math.min(e.clientX, window.innerWidth - menuW - 4),
-        })
-        setMenuPl(pl)
+    async function openMenu(pl: Playlist, pos: MenuPos) {
+        setMenu({ pl, pos, songs: null, header: false })
+        try {
+            const songs = await fetchPlaylistSongs(pl.id)
+            setMenu(m => (m && m.pl.id === pl.id && !m.header ? { ...m, songs } : m))
+        } catch {
+            setMenu(m => (m && m.pl.id === pl.id && !m.header ? { ...m, songs: [] } : m))
+        }
+    }
+
+    function source(pl: Playlist) {
+        return { label: `Playlist · ${pl.name}`, href: `${routes.library}?view=playlists`, id: pl.id }
     }
 
     async function startRename(pl: Playlist) {
-        setMenuPl(null)
         await openModal(pl)
         setRenameValue(pl.name)
         setRenameIcon(pl.icon ?? 'music')
@@ -173,7 +184,6 @@ export default function PlaylistsView({
     }
 
     async function deleteFromMenu(pl: Playlist) {
-        setMenuPl(null)
         if (!confirm(`Delete "${pl.name}"?`)) return
         try { await deletePlaylist(pl.id); onRefresh() } catch {}
     }
@@ -198,10 +208,10 @@ export default function PlaylistsView({
     function playAll(songs: PlaylistSong[], pl: Playlist) {
         const playable = songs.filter(s => s.properties)
         if (!playable.length) return
-        if (playContext?.id === pl.id && isPlaying) { pause(); return }
+        if (playContext?.id === pl.id) { if (isPlaying) pause(); else resume(); return }
         const first = startSong(playable)
         if (!first) return
-        const ctx = { label: `Playlist · ${pl.name}`, href: `${routes.library}?view=playlists`, id: pl.id }
+        const ctx = source(pl)
         play(
             { uuid: first.uuid, properties: first.properties!, artwork_cached: first.artwork_cached, artwork_updated_at: first.artwork_updated_at, source: ctx },
             playable.map(s => ({ uuid: s.uuid, properties: s.properties!, artwork_cached: s.artwork_cached, artwork_updated_at: s.artwork_updated_at, source: ctx })),
@@ -236,7 +246,11 @@ export default function PlaylistsView({
                     </button>
                 </form>
             ) : (
-                <>
+                <CollectionHeaderActions
+                    playing={playContext?.id === modalPlaylist.id && isPlaying}
+                    onPlay={() => playAll(modalSongs.map(p => modalFull.get(p.uuid)).filter((x): x is PlaylistSong => !!x), modalPlaylist)}
+                    onMenu={pos => setMenu({ pl: modalPlaylist, pos, songs: modalSongs.map(p => modalFull.get(p.uuid)).filter((x): x is PlaylistSong => !!x), header: true })}
+                >
                     <button
                         onClick={() => { setRenameValue(modalPlaylist.name); setRenameIcon(modalPlaylist.icon ?? 'music'); setRenaming(true) }}
                         className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 p-2 -m-1 touch-manipulation"
@@ -251,7 +265,7 @@ export default function PlaylistsView({
                     >
                         <FaTrash size={11} />
                     </button>
-                </>
+                </CollectionHeaderActions>
             )}
         </>
     )
@@ -297,10 +311,10 @@ export default function PlaylistsView({
                 {playlists.map(pl => {
                     const isThisPlaying = playContext?.id === pl.id && isPlaying
                     return (
-                        <button
+                        <CardButton
                             key={pl.id}
-                            onClick={() => openModal(pl)}
-                            onContextMenu={e => openContextMenu(pl, e)}
+                            onOpen={() => openModal(pl)}
+                            onMenu={pos => openMenu(pl, pos)}
                             className="group flex flex-col gap-2 rounded-lg p-2 text-left transition-colors hover:bg-gray-100 dark:hover:bg-gray-900 select-none"
                         >
                             <div className={`relative w-full aspect-square rounded-lg flex items-center justify-center ${plBg(pl.id)} ${loadingId === pl.id ? 'opacity-60' : ''}`}>
@@ -326,7 +340,7 @@ export default function PlaylistsView({
                                 <p className="text-sm font-medium truncate">{pl.name}</p>
                                 <p className="text-xs text-gray-400">{pl.song_count} songs</p>
                             </div>
-                        </button>
+                        </CardButton>
                     )
                 })}
             </div>
@@ -364,35 +378,18 @@ export default function PlaylistsView({
                 }}
             />
 
-            {menuPl && typeof document !== 'undefined' && createPortal(
-                <>
-                    <div className="fixed inset-0 z-40" onClick={() => setMenuPl(null)} />
-                    <div
-                        data-testid="context-menu"
-                        className="fixed z-50 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl shadow-xl py-1"
-                        style={{ top: menuPos.top, left: menuPos.left }}
-                    >
-                        <button
-                            onClick={() => startRename(menuPl)}
-                            className="whitespace-nowrap block w-full text-left px-3 py-2 text-sm hover:bg-gray-100 dark:hover:bg-gray-700"
-                        >
-                            Rename
-                        </button>
-                        <button
-                            onClick={() => { const pl = menuPl; setMenuPl(null); openModal(pl) }}
-                            className="whitespace-nowrap block w-full text-left px-3 py-2 text-sm hover:bg-gray-100 dark:hover:bg-gray-700"
-                        >
-                            Edit
-                        </button>
-                        <button
-                            onClick={() => deleteFromMenu(menuPl)}
-                            className="whitespace-nowrap block w-full text-left px-3 py-2 text-sm text-red-500 hover:bg-gray-100 dark:hover:bg-gray-700"
-                        >
-                            Delete
-                        </button>
-                    </div>
-                </>,
-                document.body
+            {menu && (
+                <CollectionMenu
+                    pos={menu.pos}
+                    onClose={() => setMenu(null)}
+                    songs={menu.songs}
+                    source={source(menu.pl)}
+                    after={menu.header ? [] : [
+                        { label: 'Rename', onSelect: () => { void startRename(menu.pl) } },
+                        { label: 'Open', onSelect: () => { void openModal(menu.pl) } },
+                        { label: 'Delete', danger: true, onSelect: () => { void deleteFromMenu(menu.pl) } },
+                    ]}
+                />
             )}
         </div>
     )

@@ -83,7 +83,7 @@ test.describe('playlists: create / add songs / delete', () => {
 
         page.once('dialog', d => d.accept())
         await tile.click({ button: 'right' })
-        const contextMenu = page.getByTestId('context-menu').first()
+        const contextMenu = page.getByTestId('collection-menu').first()
         await expect(contextMenu).toBeVisible({ timeout: 3000 })
         await contextMenu.getByRole('button', { name: 'Delete', exact: true }).click()
 
