@@ -64,6 +64,13 @@ export class PlayerBar {
         return this.page.locator('[data-qi]')
     }
 
+    /** The queue panel's songs, top to bottom as shown. */
+    async queueSongIds() {
+        const rows = await this.page.locator('[data-queue-song]').evaluateAll(els =>
+            els.map(el => [Number(el.getAttribute('data-dpos')), el.getAttribute('data-queue-song')!] as const))
+        return rows.sort((a, b) => a[0] - b[0]).map(r => r[1])
+    }
+
     queueDragHandle(row: Locator) {
         return row.getByTestId('queue-drag-handle')
     }

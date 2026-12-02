@@ -228,6 +228,11 @@ export async function playLibraryPaused(
     const player = new PlayerBar(page)
     await lib.playAllBtn.click()
     await player.waitForBar()
+    // A saved shuffle makes play all start on a random song; callers expect the first.
+    if (await player.shuffle.getAttribute('aria-pressed') === 'true') {
+        await player.ensureShuffleOff()
+        await lib.playAllBtn.click()
+    }
     await player.waitForTrackName()
     const started = await player.getTrackName()
     if (opts.repeat) {

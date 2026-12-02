@@ -179,7 +179,7 @@ export default function LibraryList() {
         window.addEventListener('keydown', onKeyDown)
         return () => window.removeEventListener('keydown', onKeyDown)
     }, [])
-    const { play, playNow, pause, resume, onLibraryRemove } = usePlayerActions()
+    const { play, playNow, pause, resume, onLibraryRemove, queueSongs } = usePlayerActions()
     const currentId = usePlayerSelector(s => s.current?.uuid)
     const isPlaying = usePlayerSelector(s => s.isPlaying)
     const playContextId = usePlayerSelector(s => s.playContext?.id)
@@ -644,6 +644,17 @@ export default function LibraryList() {
         setBulkLoading(false)
     }
 
+    // Queue the selection in the order the library shows it, in one request.
+    function bulkQueue(position: 'next' | 'last') {
+        const baseCtx = VIEW_CONTEXT[viewMode]
+        const ctx = { ...baseCtx, id: viewMode === 'songs' ? 'library' : viewMode }
+        const picked = allSortedSongs
+            .filter(s => s.properties && selectedIds.has(s.uuid))
+            .map(s => ({ uuid: s.uuid, properties: s.properties!, last_position: s.last_position, last_played_at: s.last_played_at, artwork_cached: s.artwork_cached, artwork_updated_at: s.artwork_updated_at, source: { ...ctx, href: withSong(baseCtx.href, s.uuid) } }))
+        queueSongs(picked, position)
+        exitSelectMode()
+    }
+
     async function bulkSaveOffline() {
         setBulkLoading(true)
         const result = await saveSongsOffline([...selectedIds].filter(id => !cachedIds.has(id)), {
@@ -1043,11 +1054,21 @@ export default function LibraryList() {
             {/* Bulk action bar */}
             {selectMode && selectedIds.size > 0 && (
                 <div className="fixed left-0 right-0 z-50 flex justify-center px-4 pointer-events-none" style={{ bottom: 'var(--player-bar-h, 6rem)' }}>
-                    <div className="pointer-events-auto bg-[var(--background)]/90 backdrop-blur-md border border-gray-100 dark:border-gray-800 rounded-2xl shadow-lg px-3 py-3 flex flex-wrap gap-2 items-center justify-center">
+                    <div data-testid="bulk-action-bar" className="pointer-events-auto bg-[var(--background)]/90 backdrop-blur-md border border-gray-100 dark:border-gray-800 rounded-2xl shadow-lg px-3 py-3 flex flex-wrap gap-2 items-center justify-center">
                         {bulkLoading ? (
                             <span className="text-sm text-gray-500">Working…</span>
                         ) : (
                             <>
+                                {(['next', 'last'] as const).map(position => (
+                                    <button
+                                        key={position}
+                                        onClick={() => bulkQueue(position)}
+                                        className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-sm font-medium bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-700 active:bg-gray-300 touch-manipulation min-h-[44px]"
+                                    >
+                                        <FaPlay size={10} />
+                                        {position === 'next' ? 'Play next' : 'Play last'}
+                                    </button>
+                                ))}
                                 <button
                                     onClick={handleBulkRemoveFromLibrary}
                                     className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-sm font-medium bg-red-50 dark:bg-red-950/40 text-red-600 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-900/50 active:bg-red-200 touch-manipulation min-h-[44px]"

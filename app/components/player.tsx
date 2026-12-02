@@ -10,7 +10,8 @@ import { FaPause, FaPlay, FaStepBackward, FaStepForward, FaRandom, FaRedo, FaLis
 import { filterSongs } from "../lib/use-filtered-songs"
 import SearchInput from "./search-input"
 import Spinner from "./spinner"
-import { DOWNLOAD_URL, LibrarySong, RefreshResult, PlayableSong, PlayerState, artworkUrl, songArt, ensureFreshToken, isSigningOut, redirectToLogin, tryRefresh, fetchLibrarySongs, getCachedLibrarySongs, fetchPlayerState, fetchPlayerStateAtLaunch, fetchSongById, recordPlay, savePlayerState, playerWritesPending, readLocalPlayerState, updatePosition, queueInsert, queueRemove, queueReorder as apiQueueReorder } from "../lib/data"
+import { DOWNLOAD_URL, LibrarySong, RefreshResult, PlayableSong, PlayerState, artworkUrl, songArt, ensureFreshToken, isSigningOut, redirectToLogin, tryRefresh, fetchLibrarySongs, getCachedLibrarySongs, fetchPlayerState, fetchPlayerStateAtLaunch, fetchSongById, recordPlay, savePlayerState, playerWritesPending, readLocalPlayerState, updatePosition, queueInsert, queueBulkInsert, queueRemove, queueReorder as apiQueueReorder } from "../lib/data"
+import { queueSongs as applyQueueSongs, type QueuePosition } from "../lib/queue-insert"
 import { ArtImage } from './art-image'
 import { isOffline } from "../lib/offline-signal"
 import { useOnline } from "../lib/use-online"
@@ -74,6 +75,8 @@ export interface PlayerActions {
     toggleShuffle: () => void
     toggleRepeat: () => void
     insertNext: (song: PlayableSong) => void
+    /** Play next / play last for one or many songs; a queued song moves. */
+    queueSongs: (songs: PlayableSong[], position: QueuePosition) => void
     playNow: (song: PlayableSong) => void
     removeFromQueue: (index: number) => void
     reorderQueue: (fromIdx: number, toIdx: number) => void
@@ -84,7 +87,7 @@ export interface PlayerActions {
 const noop = () => {}
 const PlayerActionsContext = createContext<PlayerActions>({
     play: noop, pause: noop, resume: noop, skipNext: noop, skipPrev: noop, toggleShuffle: noop, toggleRepeat: noop,
-    insertNext: noop, playNow: noop, removeFromQueue: noop, reorderQueue: noop, onLibraryAdd: noop, onLibraryRemove: noop,
+    insertNext: noop, queueSongs: noop, playNow: noop, removeFromQueue: noop, reorderQueue: noop, onLibraryAdd: noop, onLibraryRemove: noop,
 })
 // Outside a provider (the share page renders without one) the store just never changes.
 const PlayerStoreContext = createContext<PlayerStore>(createPlayerStore())
@@ -365,6 +368,7 @@ function QueueRowList({
                                     key={`${song.uuid}-${qi}`}
                                     data-qi={qi}
                                     data-dpos={dpos}
+                                    data-queue-song={song.uuid}
                                     data-unsaved={unsaved ? 'true' : undefined}
                                     style={{ height: QUEUE_ROW_H }}
                                     className={`flex items-center gap-3 min-w-0 overflow-hidden ${s.px} border-t-2 border-b-2 transition-colors select-none ${isDropTarget ? 'border-t-sky-500' : 'border-t-transparent'} ${isDropAfter ? 'border-b-sky-500' : 'border-b-transparent'} ${isBeingDragged ? 'opacity-40' : unsaved ? 'opacity-50' : ''} ${isActive ? s.activeRow : s.hoverRow}`}
@@ -1033,6 +1037,33 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
             const afterName = queueRef.current[queueIndexRef.current]?.properties?.trackName
             showToast(afterName ? `Playing after ${afterName}` : 'Added to queue')
         }
+    }
+
+    function queueSongs(songs: PlayableSong[], position: QueuePosition) {
+        const next = applyQueueSongs({
+            queue: queueRef.current,
+            index: queueIndexRef.current,
+            manualNext: manualNextRef.current,
+            shuffle: shuffleRef.current,
+            order: shuffleOrderRef.current,
+            shufflePos: shufflePosRef.current,
+        }, songs, position)
+        if (next.added.length === 0) return
+        queueRef.current = next.queue
+        queueIndexRef.current = next.index
+        manualNextRef.current = next.manualNext
+        setManualNextIds(new Set(next.manualNext.map(s => s.uuid)))
+        setQueue([...next.queue])
+        if (shuffleRef.current && shuffleOrderRef.current.length > 0) {
+            shuffleOrderRef.current = next.order
+            shufflePosRef.current = next.shufflePos
+            setShuffleOrder([...next.order])
+        }
+        scheduleSave()
+        queueBulkInsert(next.added, position).catch(() => {})
+        const n = next.added.length
+        const what = n === 1 ? (next.added[0].properties?.trackName ?? '1 song') : `${n} songs`
+        showToast(position === 'next' ? `${what} plays next` : `${what} added to the end of the queue`)
     }
 
     function playNow(song: PlayableSong) {
@@ -2040,7 +2071,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
         playerStore.set({ current, isPlaying, queue, shuffle, repeat, playContext })
     }, [playerStore, current, isPlaying, queue, shuffle, repeat, playContext])
     const latestActions = useRef<PlayerActions>(null as unknown as PlayerActions)
-    latestActions.current = { play, pause, resume, skipNext, skipPrev, toggleShuffle, toggleRepeat, insertNext, playNow, removeFromQueue, reorderQueue, onLibraryAdd, onLibraryRemove }
+    latestActions.current = { play, pause, resume, skipNext, skipPrev, toggleShuffle, toggleRepeat, insertNext, queueSongs, playNow, removeFromQueue, reorderQueue, onLibraryAdd, onLibraryRemove }
     const [actions] = useState<PlayerActions>(() => ({
         play: (...a) => latestActions.current.play(...a),
         pause: () => latestActions.current.pause(),
@@ -2050,6 +2081,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
         toggleShuffle: () => latestActions.current.toggleShuffle(),
         toggleRepeat: () => latestActions.current.toggleRepeat(),
         insertNext: (...a) => latestActions.current.insertNext(...a),
+        queueSongs: (...a) => latestActions.current.queueSongs(...a),
         playNow: (...a) => latestActions.current.playNow(...a),
         removeFromQueue: (...a) => latestActions.current.removeFromQueue(...a),
         reorderQueue: (...a) => latestActions.current.reorderQueue(...a),

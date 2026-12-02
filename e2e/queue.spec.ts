@@ -556,4 +556,56 @@ test.describe('player queue', () => {
         await page.unroute('**/v1/**')
         await expect(page.getByTestId('offline-banner')).toHaveCount(0, { timeout: 15000 })
     })
+
+    // Play last from a row menu and from the bulk toolbar: the queue view and
+    // the saved queue both end with the songs, in the library's order, and a
+    // song already queued moves to the end.
+    test('"Play last" from a row menu and the bulk toolbar', async ({ page }) => {
+        const lib = new LibraryPage(page)
+        const player = new PlayerBar(page)
+        const api = await apiLoginAs(QUEUE_USERNAME, QUEUE_PASSWORD)
+        try {
+            await page.goto(routes.library)
+            await lib.waitForSongs()
+            const ids = await libraryIds(page)
+            test.skip(ids.length < 4, 'need at least 4 library songs')
+            const [a, b, c, d] = ids
+            await api.put(`${API_V1}/player/state`, {
+                data: { shuffle: false, repeat: 'off', queue: [a, b], queue_index: 0, current_song_uuid: a },
+            })
+            await page.reload()
+            await lib.waitForSongs()
+            await player.waitForBar(10000)
+
+            const card = page.locator(`[data-song-id="${d}"]`).first()
+            await card.hover()
+            await lib.kebab(card).click()
+            await lib.kebabMenu().getByRole('button', { name: 'Play last' }).click()
+            await expect(lib.kebabMenu()).not.toBeVisible({ timeout: 3000 })
+
+            await lib.enterSelectMode()
+            await page.locator(`[data-song-id="${c}"]`).first().click()
+            await page.locator(`[data-song-id="${b}"]`).first().click()
+            await lib.bulkBar.getByRole('button', { name: 'Play last' }).click()
+            await expect(lib.bulkBar).toHaveCount(0)
+
+            const expected = [a, d, b, c]
+            await player.openQueue()
+            await expect.poll(() => player.queueSongIds(), { timeout: 5000 }).toEqual(expected)
+            await expect.poll(async () => (await (await api.get(`${API_V1}/player/state`)).json()).queue,
+                { timeout: 10000 }).toEqual(expected)
+            await player.closeQueue()
+
+            // "Play next" from the toolbar puts the selection right after the current song.
+            await lib.enterSelectMode()
+            await page.locator(`[data-song-id="${c}"]`).first().click()
+            await lib.bulkBar.getByRole('button', { name: 'Play next' }).click()
+            await player.openQueue()
+            await expect.poll(() => player.queueSongIds(), { timeout: 5000 }).toEqual([a, c, d, b])
+            await expect.poll(async () => (await (await api.get(`${API_V1}/player/state`)).json()).queue,
+                { timeout: 10000 }).toEqual([a, c, d, b])
+        } finally {
+            await api.dispose()
+        }
+    })
 })

@@ -13,6 +13,7 @@ export class LibraryPage {
     readonly playAllBtn: Locator
     readonly saveAllOfflineBtn: Locator
     readonly bulkSaveOfflineBtn: Locator
+    readonly bulkBar: Locator
     readonly bulkDownloadBtn: Locator
     readonly bulkRemoveBtn: Locator
     readonly bulkPlaylistBtn: Locator
@@ -32,6 +33,7 @@ export class LibraryPage {
         this.playAllBtn = page.getByRole('button', { name: 'play all' })
         this.saveAllOfflineBtn = page.getByTestId('save-all-offline').first()
         this.bulkSaveOfflineBtn = page.getByRole('button', { name: 'Offline', exact: true })
+        this.bulkBar = page.getByTestId('bulk-action-bar')
         this.bulkDownloadBtn = page.getByRole('button', { name: 'Download', exact: true })
         this.bulkRemoveBtn = page.getByRole('button', { name: 'Remove', exact: true })
         this.bulkPlaylistBtn = page.getByRole('button', { name: 'Playlist', exact: true })

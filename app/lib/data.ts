@@ -1047,6 +1047,15 @@ export function queueInsert(songId: string, position?: number, source?: { id: st
   return queueWrite(`${API_V1}/player/queue`, 'POST', { song_id: songId, position: position ?? null, source: source ?? null })
 }
 
+type QueueSource = { id: string; label: string; href: string }
+
+// Play next / play last for many songs in one request, so none are lost.
+export function queueBulkInsert(songs: { uuid: string; source?: QueueSource | null }[], position: 'next' | 'last'): Promise<void> {
+  const sources: Record<string, QueueSource> = {}
+  for (const song of songs) if (song.source) sources[song.uuid] = song.source
+  return queueWrite(`${API_V1}/player/queue/bulk`, 'POST', { song_ids: songs.map(s => s.uuid), position, sources })
+}
+
 export function queueRemove(songId: string): Promise<void> {
   return queueWrite(`${API_V1}/player/queue/${songId}`, 'DELETE')
 }

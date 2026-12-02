@@ -61,7 +61,7 @@ function SongInner({ song, selected, onClick, inLibrary: initialInLibrary, cache
     const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
     const kebabJustClosed = useRef(false)
     // Only "is my song current" re-renders a row; whether it plays is read on a tap.
-    const { pause, resume, insertNext, onLibraryAdd, onLibraryRemove } = usePlayerActions()
+    const { pause, resume, queueSongs, onLibraryAdd, onLibraryRemove } = usePlayerActions()
     const playerNow = usePlayerStateNow()
     const isCurrentSong = usePlayerSelector(isCurrentSelector(song.songId))
     const { showToast } = useToast()
@@ -283,11 +283,13 @@ function SongInner({ song, selected, onClick, inLibrary: initialInLibrary, cache
                     className="whitespace-nowrap block w-full text-left px-3 py-2 text-sm hover:bg-gray-100 dark:hover:bg-gray-700 active:bg-gray-100 dark:active:bg-gray-700 disabled:opacity-40 disabled:cursor-not-allowed touch-manipulation">
                     Download
                 </button>
-                <button onClick={() => { closeKebab(); insertNext({ uuid: song.songId!, properties: song.properties, artwork_cached: song.artworkCached, artwork_updated_at: song.artworkUpdatedAt, source: pageSource() }) }}
-                    disabled={isCurrentSong}
-                    className="whitespace-nowrap block w-full text-left px-3 py-2 text-sm hover:bg-gray-100 dark:hover:bg-gray-700 active:bg-gray-100 dark:active:bg-gray-700 disabled:opacity-40 disabled:cursor-not-allowed touch-manipulation">
-                    Play next
-                </button>
+                {(['next', 'last'] as const).map(position => (
+                    <button key={position} onClick={() => { closeKebab(); queueSongs([{ uuid: song.songId!, properties: song.properties, artwork_cached: song.artworkCached, artwork_updated_at: song.artworkUpdatedAt, source: pageSource() }], position) }}
+                        disabled={isCurrentSong}
+                        className="whitespace-nowrap block w-full text-left px-3 py-2 text-sm hover:bg-gray-100 dark:hover:bg-gray-700 active:bg-gray-100 dark:active:bg-gray-700 disabled:opacity-40 disabled:cursor-not-allowed touch-manipulation">
+                        {position === 'next' ? 'Play next' : 'Play last'}
+                    </button>
+                ))}
                 <button onClick={() => { handleShare() }}
                     disabled={!online}
                     className="whitespace-nowrap block w-full text-left px-3 py-2 text-sm hover:bg-gray-100 dark:hover:bg-gray-700 active:bg-gray-100 dark:active:bg-gray-700 disabled:opacity-40 disabled:cursor-not-allowed touch-manipulation">
