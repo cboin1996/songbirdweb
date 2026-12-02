@@ -331,6 +331,39 @@ test.describe('library page', () => {
         }, { timeout: 5000 }).toBe(true)
     })
 
+    test('albums view: one card per server album', async ({ page }) => {
+        const api = await apiLoginAs(LIBRARY_USERNAME, LIBRARY_PASSWORD)
+        const res = await api.get(`${API_V1}/songs/library`)
+        const songs: { album_id?: string | null; properties: unknown }[] = res.ok() ? await res.json() : []
+        await api.dispose()
+        const withProps = songs.filter(s => s.properties)
+        test.skip(withProps.length === 0, 'empty library')
+        const expected = new Set(withProps.map(s => s.album_id ?? 'unknown')).size
+
+        await page.goto(routes.libraryAlbums)
+        await expect(page.locator('[data-album-id]').first()).toBeVisible({ timeout: 10000 })
+        await expect(page.locator('[data-album-id]')).toHaveCount(expected)
+    })
+
+    test('an old ?album= link (iTunes ID or name::artist) still finds its album', async ({ page }) => {
+        type P = { collectionId?: string; collectionName?: string; artistName?: string; collectionArtistName?: string }
+        const api = await apiLoginAs(LIBRARY_USERNAME, LIBRARY_PASSWORD)
+        const res = await api.get(`${API_V1}/songs/library`)
+        const songs: { album_id?: string | null; properties: P | null }[] = res.ok() ? await res.json() : []
+        await api.dispose()
+        const old = songs.find(s => s.album_id && s.properties?.collectionName)
+        test.skip(!old, 'no song on an album in the e2e library')
+        const p = old!.properties!
+        const oldKey = p.collectionId || `${p.collectionName}::${p.collectionArtistName || p.artistName || ''}`
+
+        await page.goto(`${routes.libraryAlbums}&album=${encodeURIComponent(oldKey)}`)
+        const target = page.locator(`[data-album-id="${old!.album_id}"]`).first()
+        await expect(target).toBeVisible({ timeout: 10000 })
+        await expect.poll(() =>
+            target.evaluate(el => (el as HTMLElement).dataset.animated)
+        , { timeout: 10000 }).toBe('once')
+    })
+
     // === Letter rail active-letter highlight ===
 
     test('letter rail highlights first present letter on initial load', async ({ page }) => {

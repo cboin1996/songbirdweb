@@ -482,9 +482,19 @@ export interface LibrarySong {
   root_song_id: string | null
   owner_id: string | null
   source?: string | null
+  /** Absent in a list stored before the server had albums; null when the song has no album name. */
+  album_id?: string | null
+  album?: AlbumSummary | null
   added_at: string
   last_position: number
   last_played_at: string | null
+}
+
+export interface AlbumSummary {
+  id: string
+  name: string
+  artist: string
+  track_count: number | null
 }
 
 export interface DraftSummary {

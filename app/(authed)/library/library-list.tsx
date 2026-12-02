@@ -28,13 +28,18 @@ import SearchInput from "../../components/search-input"
 import LetterRail from "./letter-rail"
 import { useIsDesktop } from "../../lib/use-is-desktop"
 import { useFilteredSongs } from "../../lib/use-filtered-songs"
-import { ALPHABET, letterKey, groupSongsByLetter, groupSongsByGenre, groupAlbumsByLetter, type LibraryAlbum } from "../../lib/library-grouping"
+import { ALPHABET, letterKey, groupSongsByLetter, groupSongsByGenre, groupAlbumsByLetter, albumMatchesKey, resolveAlbumKey, type LibraryAlbum } from "../../lib/library-grouping"
 import { removeSongsFromLibraryCache } from "../../lib/library-cache"
 
 type ViewMode = 'songs' | 'artists' | 'albums' | 'genres' | 'playlists'
 
 // Handlers take the album, so the list passes the same two functions to every card,
 // and only the active card gets a playing flag: a play or pause re-renders one card.
+// "Now playing from" an album: today's album:<id> context, or one saved before albums had ids.
+function albumContextMatches(album: LibraryAlbum, playContextId: string | undefined): boolean {
+    return !!playContextId?.startsWith('album:') && albumMatchesKey(album, playContextId.slice('album:'.length))
+}
+
 const AlbumCard = memo(function AlbumCard({ album, isCompact, isActive, isPlaying, onOpen, onPlay }: { album: LibraryAlbum; isCompact: boolean; isActive: boolean; isPlaying: boolean; onOpen: (album: LibraryAlbum) => void; onPlay: (album: LibraryAlbum) => void }) {
   useRenderCount('album')
     const firstSong = album.songs[0]
@@ -55,7 +60,7 @@ const AlbumCard = memo(function AlbumCard({ album, isCompact, isActive, isPlayin
                         : stand
                 })()}
                 <div className="flex flex-col min-w-0 flex-1 gap-0.5">
-                    <span className={`text-base font-medium truncate${isActive ? ' text-sky-500' : ''}`}>{album.collectionName}</span>
+                    <span className={`text-base font-medium truncate${isActive ? ' text-sky-500' : ''}`}>{album.name}</span>
                     <span className="text-sm text-sky-500 truncate">{album.artistName} · {album.songs.length} songs</span>
                 </div>
                 <div role="button" data-testid="album-play" onClick={e => { e.stopPropagation(); onPlay(album) }} className="shrink-0 mr-1 p-1">
@@ -94,7 +99,7 @@ const AlbumCard = memo(function AlbumCard({ album, isCompact, isActive, isPlayin
                 </div>
             </div>
             <div className="flex flex-col min-w-0">
-                <span className={`text-sm font-medium truncate${isActive ? ' text-sky-500' : ''}`}>{album.collectionName}</span>
+                <span className={`text-sm font-medium truncate${isActive ? ' text-sky-500' : ''}`}>{album.name}</span>
                 <span className="text-xs text-sky-500 truncate">{album.artistName}</span>
                 <span className="text-xs text-gray-400">{album.songs.length} songs</span>
             </div>
@@ -376,7 +381,11 @@ export default function LibraryList() {
     // Instant scroll: deterministic landing, no layout-shift drift, no timing edge cases.
     useEffect(() => {
         const songId = searchParams.get('song')
-        const albumId = searchParams.get('album')
+        const albumKey = searchParams.get('album')
+        // An old link may name the album by its iTunes ID or name::artist; find today's id.
+        const albumId = albumKey
+            ? (resolveAlbumKey([...albumGrouped.values()].flat(), albumKey)?.id ?? (albumGrouped.size ? null : albumKey))
+            : null
         const target = songId
             ? `[data-song-id="${songId}"]`
             : albumId ? `[data-album-id="${albumId}"]` : null
@@ -420,7 +429,7 @@ export default function LibraryList() {
             cancelled = true
             if (pollTimer) clearTimeout(pollTimer)
         }
-    }, [searchParams, viewMode])
+    }, [searchParams, viewMode, albumGrouped])
 
     const VIEW_CONTEXT: Record<ViewMode, { label: string; href: string }> = {
         songs: { label: 'Library', href: routes.library },
@@ -449,14 +458,14 @@ export default function LibraryList() {
     }
 
     function playAlbum(album: LibraryAlbum) {
-        const ctxId = `album:${album.collectionId}`
-        if (playContextId === ctxId) {
+        const ctxId = `album:${album.id}`
+        if (albumContextMatches(album, playContextId)) {
             isPlaying ? pause() : resume()
             return
         }
         const first = album.songs[0]
         if (!first?.properties) return
-        const ctx = { label: album.collectionName, href: `${routes.library}?view=albums&album=${album.collectionId}`, id: ctxId }
+        const ctx = { label: album.name, href: `${routes.library}?view=albums&album=${album.id}`, id: ctxId }
         const queue = album.songs.filter(s => s.properties).map(s => ({ uuid: s.uuid, properties: s.properties!, last_position: s.last_position, last_played_at: s.last_played_at, artwork_cached: s.artwork_cached, artwork_updated_at: s.artwork_updated_at, source: ctx }))
         play({ uuid: first.uuid, properties: first.properties, last_position: first.last_position, last_played_at: first.last_played_at, artwork_cached: first.artwork_cached, artwork_updated_at: first.artwork_updated_at, source: ctx }, queue, ctx)
     }
@@ -900,12 +909,12 @@ export default function LibraryList() {
                             : "flex flex-col mb-4"
                         }>
                             {albums.map(album => (
-                                <div key={album.collectionId} data-album-id={album.collectionId}>
+                                <div key={album.id} data-album-id={album.id}>
                                 <AlbumCard
                                     album={album}
                                     isCompact={!isDesktop}
-                                    isActive={playContextId === `album:${album.collectionId}`}
-                                    isPlaying={isPlaying && playContextId === `album:${album.collectionId}`}
+                                    isActive={albumContextMatches(album, playContextId)}
+                                    isPlaying={isPlaying && albumContextMatches(album, playContextId)}
                                     onOpen={setAlbumModal}
                                     onPlay={playAlbumStable}
                                 />
@@ -1110,7 +1119,7 @@ export default function LibraryList() {
                 <SongPickerModal
                     open={!!albumModal}
                     onClose={() => { setAlbumModal(null); setAlbumPlaylistOpen(false) }}
-                    title={albumModal?.collectionName ?? ''}
+                    title={albumModal?.name ?? ''}
                     titleActions={
                         playlists.length > 0 ? (
                             <div className="relative">

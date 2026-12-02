@@ -1,4 +1,4 @@
-import { groupAlbumsByLetter, groupSongsByGenre, groupSongsByLetter, letterKey } from '../app/lib/library-grouping'
+import { albumMatchesKey, groupAlbumsByLetter, groupSongsByGenre, groupSongsByLetter, letterKey, resolveAlbumKey } from '../app/lib/library-grouping'
 import type { LibrarySong } from '../app/lib/data'
 
 const song = (uuid: string, p: Record<string, unknown>): LibrarySong =>
@@ -58,7 +58,90 @@ describe('groupAlbumsByLetter', () => {
     const grouped = groupAlbumsByLetter(songs)
     expect([...grouped.keys()]).toEqual(['A', 'Z'])
     expect(grouped.get('Z')![0].songs.map(s => s.uuid)).toEqual(['t1', 't2'])
-    expect(grouped.get('A')![0].collectionName).toBe('Ark')
+    expect(grouped.get('A')![0].name).toBe('Ark')
+  })
+})
+
+// A song as the API returns it since albums became server data.
+const onAlbum = (uuid: string, album: { id: string; name: string; artist: string } | null, p: Record<string, unknown> = {}): LibrarySong =>
+  ({ ...song(uuid, p), album_id: album?.id ?? null, album: album ? { ...album, track_count: null } : null } as unknown as LibrarySong)
+
+describe('groupAlbumsByLetter with server albums', () => {
+  const abbey = { id: 'alb-1', name: 'Abbey Road', artist: 'The Beatles' }
+
+  it('groups by album_id, whatever the tags say, and names the album from the server', () => {
+    const grouped = groupAlbumsByLetter([
+      onAlbum('a', abbey, { collectionName: 'Abbey Road', collectionId: '401186200', trackNumber: 1 }),
+      onAlbum('b', abbey, { collectionName: 'Abbey Road (Remastered)', collectionId: '', trackNumber: 2 }),
+    ])
+    const albums = grouped.get('A')!
+    expect(albums).toHaveLength(1)
+    expect(albums[0].id).toBe('alb-1')
+    expect(albums[0].name).toBe('Abbey Road')
+    expect(albums[0].artistName).toBe('The Beatles')
+    expect(albums[0].songs.map(s => s.uuid)).toEqual(['a', 'b'])
+  })
+
+  it('orders disc then track, with untagged tracks last by name', () => {
+    const grouped = groupAlbumsByLetter([
+      onAlbum('untagged-b', abbey, { trackName: 'Zed', trackNumber: 0 }),
+      onAlbum('d2t1', abbey, { trackName: 'X', discNumber: 2, trackNumber: 1 }),
+      onAlbum('untagged-a', abbey, { trackName: 'Apple' }),
+      onAlbum('d1t2', abbey, { trackName: 'Y', discNumber: 1, trackNumber: 2 }),
+      onAlbum('d1t1', abbey, { trackName: 'W', discNumber: 1, trackNumber: 1 }),
+    ])
+    expect(grouped.get('A')![0].songs.map(s => s.uuid)).toEqual(['d1t1', 'd1t2', 'd2t1', 'untagged-a', 'untagged-b'])
+  })
+
+  it('puts every song with no album in one unknown album', () => {
+    const grouped = groupAlbumsByLetter([
+      onAlbum('x', null, { artistName: 'One' }),
+      onAlbum('y', null, { artistName: 'Two' }),
+    ])
+    const all = [...grouped.values()].flat()
+    expect(all).toHaveLength(1)
+    expect(all[0].name).toBe('Unknown album')
+    expect(all[0].songs.map(s => s.uuid).sort()).toEqual(['x', 'y'])
+  })
+
+  it('falls back to the old tag key for a list stored before albums existed', () => {
+    const grouped = groupAlbumsByLetter([
+      song('a', { collectionId: '77', collectionName: 'Ark', artistName: 'A' }),
+      song('b', { collectionId: '77', collectionName: 'Ark (Deluxe)', artistName: 'A' }),
+      song('c', { collectionId: '', collectionName: 'Home', artistName: 'B' }),
+    ])
+    const all = [...grouped.values()].flat()
+    expect(all.map(a => a.songs.map(s => s.uuid))).toEqual([['a', 'b'], ['c']])
+  })
+})
+
+describe('resolveAlbumKey', () => {
+  const albums = [...groupAlbumsByLetter([
+    onAlbum('a', { id: 'alb-1', name: 'Abbey Road', artist: 'The Beatles' }, { collectionId: '401186200', collectionName: 'Abbey Road', artistName: 'The Beatles' }),
+    onAlbum('h', { id: 'alb-2', name: 'Home Tapes', artist: 'Band' }, { collectionId: '', collectionName: 'Home Tapes', artistName: 'Band' }),
+  ]).values()].flat()
+
+  it('finds an album by its id', () => {
+    expect(resolveAlbumKey(albums, 'alb-2')?.id).toBe('alb-2')
+  })
+
+  it('finds an album from an old link that used the iTunes album ID', () => {
+    expect(resolveAlbumKey(albums, '401186200')?.id).toBe('alb-1')
+  })
+
+  it('finds an album from an old link that used the name and artist', () => {
+    expect(resolveAlbumKey(albums, 'Home Tapes::Band')?.id).toBe('alb-2')
+  })
+
+  it('finds nothing for an unknown key', () => {
+    expect(resolveAlbumKey(albums, 'nope')).toBeNull()
+  })
+
+  it('matches an old "now playing from" context to its album', () => {
+    const abbey = albums.find(a => a.id === 'alb-1')!
+    expect(albumMatchesKey(abbey, '401186200')).toBe(true)
+    expect(albumMatchesKey(abbey, 'alb-1')).toBe(true)
+    expect(albumMatchesKey(abbey, 'alb-2')).toBe(false)
   })
 })
 
