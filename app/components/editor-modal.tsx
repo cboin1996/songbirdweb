@@ -2841,7 +2841,8 @@ export default function EditorModal({
                   newAlbumArtist={String(props.collectionArtistName ?? '')}
                   onPick={(choice, shown) => {
                     albumChoiceRef.current = choice
-                    setProps(p => ({ ...p, collectionName: shown.name, collectionArtistName: shown.artist }))
+                    // A new album with no album artist takes the track artist, as the server does.
+                    setProps(p => ({ ...p, collectionName: shown.name, collectionArtistName: shown.artist || String(p.artistName ?? '') }))
                   }}
                 />
               </div>

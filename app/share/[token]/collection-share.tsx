@@ -6,11 +6,11 @@ import DownloadAll from "./download-all"
  * A shared album or playlist: its public songs as they are now, each with its
  * artwork and a download. Every URL is relative, through the app's /v1 proxy.
  */
-export default function CollectionShare({ token, info }: { token: string; info: ShareInfo }) {
+export default function CollectionShare({ token, info, zipRefusal }: { token: string; info: ShareInfo; zipRefusal?: string }) {
     const songs = (info.songs ?? []).filter(s => s.properties)
     const first = songs[0]
     const art = (songId: string, size: 'thumb' | 'full', version?: number | null) =>
-        `/v1/share/${token}/songs/${encodeURIComponent(songId)}/artwork/${size}/${version ?? 0}`
+        `/v1/share/${encodeURIComponent(token)}/songs/${encodeURIComponent(songId)}/artwork/${size}/${version ?? 0}`
     const kindLabel = info.kind === 'album' ? 'Album' : 'Playlist'
 
     return (
@@ -35,7 +35,7 @@ export default function CollectionShare({ token, info }: { token: string; info: 
                     </div>
                 </div>
 
-                <DownloadAll token={token} />
+                <DownloadAll token={token} refusal={zipRefusal} />
 
                 <ol className="flex flex-col divide-y divide-gray-100 dark:divide-gray-800">
                     {songs.map((s, i) => (
@@ -54,7 +54,7 @@ export default function CollectionShare({ token, info }: { token: string; info: 
                                 <p className="text-xs text-gray-400 truncate">{s.properties?.artistName}</p>
                             </div>
                             <a
-                                href={`/v1/share/${token}/songs/${encodeURIComponent(s.song_id)}/download`}
+                                href={`/v1/share/${encodeURIComponent(token)}/songs/${encodeURIComponent(s.song_id)}/download`}
                                 data-testid="share-song-download"
                                 className="text-xs text-sky-500 hover:text-sky-400 shrink-0 px-2 py-1"
                             >

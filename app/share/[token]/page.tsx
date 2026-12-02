@@ -9,8 +9,11 @@ import SignedInCollection from "./signed-in-collection"
 
 export const dynamic = 'force-dynamic';
 
-export default async function SharePage({ params }: { params: Promise<{ token: string }> }) {
-    const { token } = await params
+export default async function SharePage({ params, searchParams }: {
+    params: Promise<{ token: string }>
+    searchParams: Promise<{ zip?: string }>
+}) {
+    const [{ token }, { zip }] = await Promise.all([params, searchParams])
     const [info, user] = await Promise.all([fetchShareInfo(token), fetchCurrentUser()])
 
     if (!info) {
@@ -25,7 +28,7 @@ export default async function SharePage({ params }: { params: Promise<{ token: s
     }
 
     if (info.kind === 'album' || info.kind === 'playlist') {
-        if (!user) return <CollectionShare token={token} info={info} />
+        if (!user) return <CollectionShare token={token} info={info} zipRefusal={zip} />
         // The library's providers, for this page only, as for a song link.
         return (
             <main className="min-h-screen bg-gray-50 dark:bg-gray-950">

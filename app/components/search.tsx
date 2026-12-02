@@ -40,8 +40,10 @@ export default function Search() {
     const debouncedText = useDebouncedValue(text, 300)
     const { playNow, current } = usePlayer()
 
-    const [indexLimit, setIndexLimit] = useState(INSTANT_SONGS)
-    useEffect(() => { setIndexLimit(INSTANT_SONGS) }, [debouncedText])
+    // "Show more" belongs to the query it was pressed on, so a new query starts
+    // at the small limit without first asking for the old one.
+    const [more, setMore] = useState({ query: '', limit: INSTANT_SONGS })
+    const indexLimit = more.query === debouncedText ? more.limit : INSTANT_SONGS
     const { data: indexResults = [], isFetching: indexFetching } = useQuery({
         queryKey: ['index-search', debouncedText, indexLimit],
         queryFn: () => fetchPropertiesFromIndex(debouncedText, indexLimit),
@@ -93,10 +95,15 @@ export default function Search() {
         router.push(`${modeRoute(mode)}?${params.toString()}`)
     }
 
+    // Cleared text must not flash the old rows; stale, so the same words search again.
+    function emptyInstantResults() {
+        queryClient.setQueryData(['index-search', debouncedText, indexLimit], [], { updatedAt: 0 })
+    }
+
     function handleChange(v: string) {
         setText(v)
         if (!v) {
-            queryClient.setQueryData(['index-search', debouncedText], [])
+            emptyInstantResults()
         }
         const params = new URLSearchParams(searchParams)
         params.delete('album')
@@ -116,7 +123,7 @@ export default function Search() {
     function handleModeChange(m: Mode) {
         setMode(m)
         setText('')
-        queryClient.setQueryData(['index-search', debouncedText], [])
+        emptyInstantResults()
         const params = new URLSearchParams(searchParams)
         params.delete('query')
         params.delete('lookup')
@@ -199,7 +206,7 @@ export default function Search() {
                         ))}
                     </div>
                     {debounceSettled && canShowMore(internalResults.length, indexLimit, SERVER_MAX) && (
-                        <ShowMore loading={indexFetching} onClick={() => setIndexLimit(l => nextLimit(l, SERVER_MAX))} />
+                        <ShowMore loading={indexFetching} onClick={() => setMore({ query: debouncedText, limit: nextLimit(indexLimit, SERVER_MAX) })} />
                     )}
                     {!itunesVisible && (
                         <button

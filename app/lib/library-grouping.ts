@@ -1,3 +1,4 @@
+import { routes } from './routes'
 // Sorting and grouping of the library for each view, as pure functions. One
 // locale collator does every comparison; building it once is much cheaper than
 // calling localeCompare (which makes a collator per call) across a long list.
@@ -71,19 +72,26 @@ export function groupSongsByGenre(songs: LibrarySong[]): Map<string, LibrarySong
     return map
 }
 
+/** What the player is playing from when it plays an album. */
+export function albumContext(album: Pick<LibraryAlbum, 'id' | 'name'>) {
+    return { label: album.name, href: `${routes.library}?view=albums&album=${album.id}`, id: `album:${album.id}` }
+}
+
 // The key albums had before the server assigned them: iTunes ID, else name::artist.
 function legacyKey(p: NonNullable<LibrarySong['properties']>): string {
     const artist = p.collectionArtistName || p.artistName || ''
     return p.collectionId || `${p.collectionName ?? ''}::${artist}`
 }
 
-// Disc then track; a track with no number goes last, by title.
+// Disc first; within a disc by track, then the tracks with no number by title.
 function trackOrder(a: LibrarySong, b: LibrarySong): number {
     const pa = a.properties, pb = b.properties
+    const disc = (pa?.discNumber || 1) - (pb?.discNumber || 1)
+    if (disc) return disc
     const ta = pa?.trackNumber || 0, tb = pb?.trackNumber || 0
     if (!ta !== !tb) return ta ? -1 : 1
     if (!ta) return compare(pa?.trackName ?? '', pb?.trackName ?? '')
-    return ((pa?.discNumber || 1) - (pb?.discNumber || 1)) || ta - tb
+    return ta - tb
 }
 
 /**

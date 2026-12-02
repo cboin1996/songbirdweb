@@ -49,6 +49,19 @@ describe('groupSongsByGenre', () => {
 })
 
 describe('groupAlbumsByLetter', () => {
+  it('orders disc by disc, each disc\'s untagged tracks after its numbered ones', () => {
+    const album = (uuid: string, p: Record<string, unknown>) => song(uuid, { collectionId: '9', collectionName: 'Two', ...p })
+    const grouped = groupAlbumsByLetter([
+      album('d2t1', { discNumber: 2, trackNumber: 1 }),
+      album('d1b', { discNumber: 1, trackName: 'B' }),
+      album('d1t2', { discNumber: 1, trackNumber: 2 }),
+      album('d1a', { discNumber: 1, trackName: 'A' }),
+      album('t1', { trackNumber: 1 }),
+    ])
+    expect(grouped.get('T')![0].songs.map(s => s.uuid)).toEqual(['t1', 'd1t2', 'd1a', 'd1b', 'd2t1'])
+  })
+
+
   it('groups tracks into albums in disc/track order, albums by name', () => {
     const songs = [
       song('t2', { collectionId: '2', collectionName: 'Zoo', artistName: 'Z', trackNumber: 2, discNumber: 1 }),
@@ -90,7 +103,7 @@ describe('groupAlbumsByLetter with server albums', () => {
       onAlbum('d1t2', abbey, { trackName: 'Y', discNumber: 1, trackNumber: 2 }),
       onAlbum('d1t1', abbey, { trackName: 'W', discNumber: 1, trackNumber: 1 }),
     ])
-    expect(grouped.get('A')![0].songs.map(s => s.uuid)).toEqual(['d1t1', 'd1t2', 'd2t1', 'untagged-a', 'untagged-b'])
+    expect(grouped.get('A')![0].songs.map(s => s.uuid)).toEqual(['d1t1', 'd1t2', 'untagged-a', 'untagged-b', 'd2t1'])
   })
 
   it('puts every song with no album in one unknown album', () => {

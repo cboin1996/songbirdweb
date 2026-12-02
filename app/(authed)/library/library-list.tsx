@@ -31,7 +31,7 @@ import SearchInput from "../../components/search-input"
 import LetterRail from "./letter-rail"
 import { useIsDesktop } from "../../lib/use-is-desktop"
 import { useFilteredSongs } from "../../lib/use-filtered-songs"
-import { ALPHABET, letterKey, groupSongsByLetter, groupSongsByGenre, groupAlbumsByLetter, albumMatchesKey, resolveAlbumKey, type LibraryAlbum } from "../../lib/library-grouping"
+import { ALPHABET, letterKey, groupSongsByLetter, groupSongsByGenre, albumContext, groupAlbumsByLetter, albumMatchesKey, resolveAlbumKey, type LibraryAlbum } from "../../lib/library-grouping"
 import { removeSongsFromLibraryCache } from "../../lib/library-cache"
 
 type ViewMode = 'songs' | 'artists' | 'albums' | 'genres' | 'playlists'
@@ -484,20 +484,15 @@ export default function LibraryList() {
     }
 
     function playAlbum(album: LibraryAlbum) {
-        const ctxId = `album:${album.id}`
         if (albumContextMatches(album, playContextId)) {
             isPlaying ? pause() : resume()
             return
         }
         const first = startSong(album.songs.filter(s => s.properties))
         if (!first?.properties) return
-        const ctx = { label: album.name, href: `${routes.library}?view=albums&album=${album.id}`, id: ctxId }
+        const ctx = albumContext(album)
         const queue = album.songs.filter(s => s.properties).map(s => ({ uuid: s.uuid, properties: s.properties!, last_position: s.last_position, last_played_at: s.last_played_at, artwork_cached: s.artwork_cached, artwork_updated_at: s.artwork_updated_at, source: ctx }))
         play({ uuid: first.uuid, properties: first.properties, last_position: first.last_position, last_played_at: first.last_played_at, artwork_cached: first.artwork_cached, artwork_updated_at: first.artwork_updated_at, source: ctx }, queue, ctx)
-    }
-
-    function albumSource(album: LibraryAlbum) {
-        return { label: album.name, href: `${routes.library}?view=albums&album=${album.id}`, id: `album:${album.id}` }
     }
 
     function addAlbumToPlaylistItem(album: LibraryAlbum): MenuItem[] {
@@ -1203,7 +1198,7 @@ export default function LibraryList() {
                         return (
                             <CollectionSongRow
                                 song={song}
-                                source={{ label: albumModal.name, href: `${routes.library}?view=albums&album=${albumModal.id}`, id: `album:${albumModal.id}` }}
+                                source={albumContext(albumModal)}
                                 inLibrary={libraryIdSet.has(song.uuid)}
                                 cached={cachedIds.has(song.uuid)}
                                 online={online}
@@ -1222,7 +1217,7 @@ export default function LibraryList() {
                     pos={albumMenu.pos}
                     onClose={() => setAlbumMenu(null)}
                     songs={albumMenu.album.songs}
-                    source={albumSource(albumMenu.album)}
+                    source={albumContext(albumMenu.album)}
                     share={albumMenu.album.songs[0]?.album_id === albumMenu.album.id ? { kind: 'album', id: albumMenu.album.id } : undefined}
                     before={albumModal?.id === albumMenu.album.id ? [] : [{ label: 'Open', onSelect: () => setAlbumModal(albumMenu.album) }]}
                     after={addAlbumToPlaylistItem(albumMenu.album)}

@@ -1,5 +1,5 @@
 'use client'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useQuery, keepPreviousData } from '@tanstack/react-query'
 import { searchAlbums, type AlbumResult } from '../lib/data'
 import { albumCountLabel, nextLimit, SERVER_MAX, SHOW_MORE_STEP } from '../lib/show-more'
@@ -10,8 +10,8 @@ import { albumCountLabel, nextLimit, SERVER_MAX, SHOW_MORE_STEP } from '../lib/s
  */
 export default function ServerAlbums({ query, onOpen }: { query: string; onOpen: (album: AlbumResult) => void }) {
     const q = query.trim()
-    const [limit, setLimit] = useState(SHOW_MORE_STEP)
-    useEffect(() => { setLimit(SHOW_MORE_STEP) }, [q])
+    const [more, setMore] = useState({ query: q, limit: SHOW_MORE_STEP })
+    const limit = more.query === q ? more.limit : SHOW_MORE_STEP
 
     const { data, isFetching, isPending } = useQuery({
         queryKey: ['album-server-search', q, limit],
@@ -46,7 +46,7 @@ export default function ServerAlbums({ query, onOpen }: { query: string; onOpen:
                 ))}
             </div>
             {data?.has_more && limit < SERVER_MAX && (
-                <ShowMore loading={isFetching} onClick={() => setLimit(l => nextLimit(l, SERVER_MAX))} />
+                <ShowMore loading={isFetching} onClick={() => setMore({ query: q, limit: nextLimit(limit, SERVER_MAX) })} />
             )}
         </div>
     )

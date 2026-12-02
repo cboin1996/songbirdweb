@@ -8,21 +8,25 @@ const MESSAGES: Record<number, string> = {
     410: 'this link has expired',
 }
 
+// `?zip=` on the share page: the API sent a browser back after refusing the zip.
+const REFUSALS: Record<string, string> = { busy: MESSAGES[429], 'too-large': MESSAGES[413] }
+
 /**
  * "Download all": asks the API whether a zip would start now, so a refusal
  * shows here instead of as a failed download, then starts it.
  */
-export default function DownloadAll({ token }: { token: string }) {
-    const [message, setMessage] = useState<string | null>(null)
+export default function DownloadAll({ token, refusal }: { token: string; refusal?: string }) {
+    const [message, setMessage] = useState<string | null>((refusal && REFUSALS[refusal]) || null)
     const [checking, setChecking] = useState(false)
 
     async function start() {
         setChecking(true)
         setMessage(null)
         try {
-            const res = await fetch(`/v1/share/${token}/zip/check`)
+            const zip = `/v1/share/${encodeURIComponent(token)}/zip`
+            const res = await fetch(`${zip}/check`)
             if (res.status === 204) {
-                window.location.href = `/v1/share/${token}/zip`
+                window.location.href = zip
                 return
             }
             setMessage(MESSAGES[res.status] ?? 'could not start the download')

@@ -1,6 +1,6 @@
 'use client'
 import { useRouter, useSearchParams } from "next/navigation"
-import { useQuery, keepPreviousData } from "@tanstack/react-query"
+import { useQuery } from "@tanstack/react-query"
 import { fetchPropertiesFromItunes } from "../../../lib/data"
 import SongsSelector from "../../../components/songs"
 import { ShowMore } from "../../../components/server-albums"
@@ -20,7 +20,9 @@ export default function Page() {
         queryKey: ['itunes-search', query, lookup, limit],
         queryFn: () => fetchPropertiesFromItunes(query, lookup, limit),
         enabled: query !== '',
-        placeholderData: keepPreviousData,
+        // Keep the shown rows only while "show more" grows the same search.
+        placeholderData: (previous, previousQuery) =>
+            previousQuery?.queryKey[1] === query && previousQuery.queryKey[2] === lookup ? previous : undefined,
         retry: false,
     })
 
@@ -37,7 +39,7 @@ export default function Page() {
 
     return (
         <main data-testid="itunes-results">
-            <SongsSelector songs={songs} />
+            <SongsSelector key={`${lookup}:${query}`} songs={songs} />
             {/* An album's track lookup already asks for every track. */}
             {!lookup && canShowMoreItunes(songs.length, limit, ITUNES_MAX) && (
                 <div className="px-2 pb-3"><ShowMore loading={isFetching} onClick={showMore} /></div>

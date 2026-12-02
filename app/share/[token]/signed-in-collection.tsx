@@ -86,7 +86,7 @@ export default function SignedInCollection({ token, info }: { token: string; inf
                         onPlay={playAll}
                         onMenu={setMenu}
                     >
-                        {missing > 0 && (
+                        {library.isSuccess && missing > 0 && (
                             <button type="button" data-testid="share-add-to-library" className={buttonClass}
                                 disabled={addAll.isPending} onClick={() => addAll.mutate()}>
                                 {info.kind === 'album' ? 'Add album to library' : 'Add all to library'}
@@ -100,8 +100,9 @@ export default function SignedInCollection({ token, info }: { token: string; inf
                         )}
                     </CollectionHeaderActions>
                 }
-                songs={songs}
-                emptyState="no songs"
+                // Rows wait for the library, so none claims to be missing from it too early.
+                songs={library.isPending ? [] : songs}
+                emptyState={library.isPending ? 'loading…' : 'no songs'}
                 testId="share-collection-modal"
                 rowHeight={COLLECTION_ROW_H}
                 renderSong={picked => {
