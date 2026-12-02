@@ -8,8 +8,9 @@ import {
   DOWNLOAD_URL, createEditJob, deleteEditDraft, Cut, EditParams, FadeEdit, fetchEditDraft,
   pollEditJob, Properties, saveEditDraft, songArtworkUrl, artworkUrl,
   addToLibrary, removeFromLibrary, restoreSong, fetchSongById, removeServerOfflineSong, uploadSongArtwork, API_V1,
-  fetchSongEligibility, SongEligibility, isLosslessEligible,
+  fetchSongEligibility, SongEligibility, isLosslessEligible, type AlbumChoice,
 } from '../lib/data'
+import AlbumPicker from './album-picker'
 import { uncacheSong, cacheSong } from '../lib/offline'
 import { FaPlay, FaPause, FaTimes, FaUndo, FaRedo, FaTrash, FaCut, FaChevronDown } from 'react-icons/fa'
 import Image from 'next/image'
@@ -271,6 +272,9 @@ export default function EditorModal({
   // --- properties tab ---
   const [props, setProps] = useState<Properties>(initialProperties)
   const propsRef = useRef<Properties>(initialProperties)
+  // The album picked in this edit, sent with drafts and the save. Kept out of
+  // params so undo/redo of audio edits doesn't undo it.
+  const albumChoiceRef = useRef<AlbumChoice | null>(null)
   const initialPropsRef = useRef<Properties>(initialProperties)
   const [publishAsOriginal, setPublishAsOriginal] = useState(false)
   const [artworkPreviewError, setArtworkPreviewError] = useState(false)
@@ -482,6 +486,7 @@ export default function EditorModal({
         const p = { ...draft, cuts, fades }
         setParams(p)
         if (wsReadyRef.current) { syncCutRegions(cuts); syncFadeRegions(fades) }
+        albumChoiceRef.current = draft.album ?? null
         if (draft.properties_overrides) {
           const merged = { ...initialPropsRef.current, ...draft.properties_overrides }
           propsHydrated.current = false  // hydration shouldn't trigger autosave
@@ -628,8 +633,8 @@ export default function EditorModal({
       const overrides = propsOverridesIfChanged()
       const isDefault = p.trim_start === 0 && p.trim_end === null && p.volume === 1 &&
         p.fades.length === 0 && p.speed === 1 && !p.normalize && p.cuts.length === 0
-      if (isDefault && !overrides) return
-      saveEditDraft(activeSongIdRef.current, { ...stripClientIds(p), properties_overrides: overrides })
+      if (isDefault && !overrides && !albumChoiceRef.current) return
+      saveEditDraft(activeSongIdRef.current, { ...stripClientIds(p), properties_overrides: overrides, album: albumChoiceRef.current })
         .then(() => fetchSongEligibility(activeSongIdRef.current).then(e => setEligibility(e ?? null)))
         .catch(() => {})
     }, 1000)
@@ -1870,10 +1875,10 @@ export default function EditorModal({
     const overrides = propsOverridesIfChanged()
     const isDefault = p.trim_start === 0 && p.trim_end === null && p.volume === 1 &&
       p.fades.length === 0 && p.speed === 1 && !p.normalize && p.cuts.length === 0
-    if (isDefault && !overrides) return
+    if (isDefault && !overrides && !albumChoiceRef.current) return
     setDraftSaveStatus('saving')
     try {
-      await saveEditDraft(activeSongIdRef.current, { ...stripClientIds(p), properties_overrides: overrides })
+      await saveEditDraft(activeSongIdRef.current, { ...stripClientIds(p), properties_overrides: overrides, album: albumChoiceRef.current })
       setDraftSaveStatus('saved')
       setTimeout(() => setDraftSaveStatus('idle'), 2000)
       fetchSongEligibility(activeSongIdRef.current).then(e => setEligibility(e ?? null)).catch(() => {})
@@ -1964,7 +1969,7 @@ export default function EditorModal({
     const sendOverrides = overrides && overrides.artworkUrl100?.startsWith(API_V1)
       ? { ...overrides, artworkUrl100: initialPropsRef.current.artworkUrl100 }
       : overrides
-    const paramsToSend = { ...stripClientIds(paramsRef.current), properties_overrides: sendOverrides }
+    const paramsToSend = { ...stripClientIds(paramsRef.current), properties_overrides: sendOverrides, album: albumChoiceRef.current }
     let job
     try {
       job = await createEditJob(songId, paramsToSend, overwrite, isAdmin && publishAsOriginal)
@@ -2825,10 +2830,22 @@ export default function EditorModal({
                 ['trackName', 'Track name'],
                 ['artistName', 'Artist'],
                 ['collectionName', 'Album'],
-                ['collectionArtistName', 'Album artist'],
                 ['primaryGenreName', 'Genre'],
               ] as [keyof Properties, string][]
-            ).map(([key, label]) => (
+            ).map(([key, label]) => key === 'collectionName' ? (
+              <div key={key} className="flex flex-col gap-1">
+                <span className="text-xs text-gray-400">{label}</span>
+                <AlbumPicker
+                  name={String(props.collectionName ?? '')}
+                  artist={String(props.collectionArtistName ?? '')}
+                  newAlbumArtist={String(props.collectionArtistName ?? '')}
+                  onPick={(choice, shown) => {
+                    albumChoiceRef.current = choice
+                    setProps(p => ({ ...p, collectionName: shown.name, collectionArtistName: shown.artist }))
+                  }}
+                />
+              </div>
+            ) : (
               <label key={key} className="flex flex-col gap-1">
                 <span className="text-xs text-gray-400">{label}</span>
                 <input

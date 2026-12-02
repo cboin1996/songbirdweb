@@ -630,6 +630,74 @@ test.describe('editor modal — destructive flows', () => {
         await api.dispose()
     })
 
+    // Saves through the edit job, reads the saved song's album from the library,
+    // then restores the song it was saved from, so the library is as it was.
+    async function saveAndReadAlbum(page: Page, editor: EditorPage) {
+        const originSongId = page.url().match(/\/songs\/([a-f0-9-]+)\/edit/)?.[1]
+        expect(originSongId, 'editing song id in the URL').toBeTruthy()
+        let newSongId: string | null = null
+        page.on('framenavigated', frame => {
+            if (frame === page.mainFrame()) {
+                const m = frame.url().match(/\/library\?.*song=([a-f0-9-]+)/)
+                if (m) newSongId = m[1]
+            }
+        })
+        await editor.audioTab.click()  // Save to Library lives on the audio tab
+        await editor.saveToLibraryBtn.click()
+        await page.waitForURL(/\/library/, { timeout: 90_000 })
+        expect(newSongId, 'saved song id in the redirect').toBeTruthy()
+        const api = await apiLoginAs(EDITOR_USERNAME, EDITOR_PASSWORD)
+        const lib = await (await api.get(`${API_V1}/songs/library`)).json() as { uuid: string; album_id: string | null; album: { name: string; artist: string } | null; properties: { collectionName?: string } }[]
+        const row = lib.find(s => s.uuid === newSongId)
+        const restored = await api.post(`${API_V1}/library/${newSongId}/restore`, { data: { target: originSongId } })
+        expect(restored.status()).toBe(204)
+        await api.dispose()
+        return row
+    }
+
+    test('album picker: create a new album and save the song onto it', async ({ page }) => {
+        test.skip(!!process.env.CI, 'encoding job too slow for CI runners — run locally')
+        test.slow()
+        const editor = new EditorPage(page)
+        await editor.openFromLibrary()
+        await editor.waitForWaveform()
+        await editor.propertiesTab.click()
+
+        const name = `E2E Album ${Date.now()}`
+        const picker = editor.modal.getByRole('combobox', { name: 'Album' })
+        await picker.fill(name)
+        await editor.modal.getByRole('option', { name: `Create '${name}'` }).click()
+        await expect(picker).toHaveValue(name)
+
+        const row = await saveAndReadAlbum(page, editor)
+        expect(row?.album?.name).toBe(name)
+        expect(row?.properties.collectionName).toBe(name)
+    })
+
+    test('album picker: pick an existing album and save the song onto exactly it', async ({ page }) => {
+        test.skip(!!process.env.CI, 'encoding job too slow for CI runners — run locally')
+        test.slow()
+        const api = await apiLoginAs(EDITOR_USERNAME, EDITOR_PASSWORD)
+        const lib = await (await api.get(`${API_V1}/songs/library`)).json() as { uuid: string; album_id: string | null; album: { name: string; artist: string } | null }[]
+        await api.dispose()
+
+        const editor = new EditorPage(page)
+        await editor.openFromLibrary()
+        await editor.waitForWaveform()
+        const editing = page.url().match(/\/songs\/([a-f0-9-]+)\/edit/)?.[1]
+        const target = lib.find(s => s.album && s.album_id !== lib.find(x => x.uuid === editing)?.album_id)
+        test.skip(!target, 'the e2e library has only one album')
+        await editor.propertiesTab.click()
+
+        const picker = editor.modal.getByRole('combobox', { name: 'Album' })
+        await picker.fill(target!.album!.name)
+        await editor.modal.getByRole('option').filter({ hasText: target!.album!.name }).filter({ hasText: target!.album!.artist }).filter({ hasNotText: 'Create' }).first().click()
+        await expect(picker).toHaveValue(target!.album!.name)
+
+        const row = await saveAndReadAlbum(page, editor)
+        expect(row?.album_id).toBe(target!.album_id)
+    })
+
     test.fixme('restore original: child song shows restore button and navigates to parent', async ({ page }) => {
         test.skip(!!process.env.CI, 'encoding job too slow for CI runners — run locally')
         test.slow()

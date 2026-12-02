@@ -1173,6 +1173,22 @@ export interface EditParams {
   normalize: boolean
   cuts: Cut[]
   properties_overrides?: Properties | null
+  /** The editor's album pick; the server writes the three album tags from it. */
+  album?: AlbumChoice | null
+}
+
+/** An existing album by id, or a new album by name (artist '' = the track artist). */
+export type AlbumChoice = { id: string } | { name: string; artist: string }
+
+export interface AlbumSearchPage {
+  items: AlbumSummary[]
+  has_more: boolean
+}
+
+/** Albums the caller can see whose name or artist contains `q`, by name. */
+export async function searchAlbums(q: string, limit = 10, offset = 0, signal?: AbortSignal): Promise<AlbumSearchPage> {
+  const qs = new URLSearchParams({ q, limit: String(limit), offset: String(offset) })
+  return await fetchData<AlbumSearchPage>({ url: `${API_V1}/albums?${qs}`, method: 'GET', signal }) ?? { items: [], has_more: false }
 }
 
 export function isLosslessEligible(p: EditParams): boolean {
