@@ -85,3 +85,29 @@ describe('a dead API', () => {
         expect(await res.json()).toEqual({ detail: 'upstream unreachable' })
     })
 })
+
+describe('a streamed download the browser cancels', () => {
+    it('cancels the API request too, so a zip stops being built', async () => {
+        fetchMock.mockResolvedValueOnce(new Response('x', { status: 200 }))
+        const controller = new AbortController()
+        await GET(new NextRequest('http://localhost:3000/v1/share/tok/zip', { signal: controller.signal }))
+        const sent: AbortSignal = fetchMock.mock.calls[0][1].signal
+        expect(sent).toBeDefined()
+        expect(sent.aborted).toBe(false)
+        controller.abort()
+        expect(sent.aborted).toBe(true)
+    })
+
+    it('passes the body on as a stream, chunk by chunk', async () => {
+        let push!: ReadableStreamDefaultController<Uint8Array>
+        const upstream = new ReadableStream<Uint8Array>({ start(c) { push = c } })
+        fetchMock.mockResolvedValueOnce(new Response(upstream, { status: 200, headers: { 'content-type': 'application/zip' } }))
+        const res = await GET(new NextRequest('http://localhost:3000/v1/share/tok/zip'))
+        const reader = res.body!.getReader()
+        push.enqueue(new TextEncoder().encode('PK'))
+        // The first chunk arrives before the API has finished the body.
+        expect(new TextDecoder().decode((await reader.read()).value)).toBe('PK')
+        push.close()
+        await reader.cancel()
+    })
+})

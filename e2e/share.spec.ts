@@ -150,6 +150,38 @@ test.describe('collection share links', () => {
         }
     })
 
+    test('signed out: "Download all" saves a zip, and says why when it is refused', async ({ browser }) => {
+        const api = await apiLogin()
+        try {
+            const song = await publicAlbum(api)
+            test.skip(!song, 'need a public song on an album')
+            const { token } = await (await api.post(`${API_V1}/share/albums/${song.album_id}`)).json()
+
+            const anon = await browser.newContext()
+            const visitor = await anon.newPage()
+            try {
+                await visitor.goto(sharePath(token))
+                const [download] = await Promise.all([
+                    visitor.waitForEvent('download'),
+                    visitor.getByTestId('share-download-all').click(),
+                ])
+                expect(download.suggestedFilename()).toMatch(/\.zip$/)
+                expect(await download.failure()).toBeNull()
+
+                for (const [status, text] of [[413, 'too large, download per song'], [429, 'busy, try again in a minute']] as const) {
+                    await visitor.route(`**/v1/share/${token}/zip/check`, r => r.fulfill({ status, body: '{}' }))
+                    await visitor.getByTestId('share-download-all').click()
+                    await expect(visitor.getByTestId('share-download-all-message')).toHaveText(text)
+                    await visitor.unroute(`**/v1/share/${token}/zip/check`)
+                }
+            } finally {
+                await anon.close()
+            }
+        } finally {
+            await api.dispose()
+        }
+    })
+
     test('a playlist link with no public songs left says the link expired', async ({ browser }) => {
         const api = await apiLogin()
         let playlistId: string | null = null

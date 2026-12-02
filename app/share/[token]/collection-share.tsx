@@ -1,5 +1,6 @@
 import Image from "next/image"
 import type { ShareInfo } from "../../lib/data"
+import DownloadAll from "./download-all"
 
 /**
  * A shared album or playlist: its public songs as they are now, each with its
@@ -33,6 +34,8 @@ export default function CollectionShare({ token, info }: { token: string; info: 
                         <p className="text-sm text-gray-400">{songs.length === 1 ? '1 song' : `${songs.length} songs`}</p>
                     </div>
                 </div>
+
+                <DownloadAll token={token} />
 
                 <ol className="flex flex-col divide-y divide-gray-100 dark:divide-gray-800">
                     {songs.map((s, i) => (

@@ -32,7 +32,9 @@ async function proxyImpl(req: NextRequest) {
             if (contentType) headers.set('content-type', contentType)
         }
     }
-    const res = await fetch(target, { method: req.method, headers, body })
+    // The browser closing the download aborts req.signal; passing it on stops
+    // the API building the rest (a shared collection's zip holds a slot).
+    const res = await fetch(target, { method: req.method, headers, body, signal: req.signal })
 
     // Forward headers that affect how the browser handles the response.
     // 'content-disposition' makes downloads save to disk instead of playing
