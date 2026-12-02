@@ -404,6 +404,36 @@ test.describe('download page', () => {
 
     // --- album search: the server's albums first, then iTunes ---
 
+    test('album results: show more asks for ten more, and a new search starts at ten', async ({ page }) => {
+        const asked: string[] = []
+        await page.route(/\/v1\/albums\?/, route => {
+            const params = new URL(route.request().url()).searchParams
+            const limit = Number(params.get('limit'))
+            asked.push(`${params.get('q')}:${limit}`)
+            return route.fulfill({
+                json: {
+                    items: Array.from({ length: limit }, (_, i) => ({
+                        id: `album-${i}`, name: `Album ${i}`, artist: 'Someone', track_count: null, in_library_count: 0, song_count: 1,
+                    })),
+                    has_more: true,
+                },
+                headers: { 'Access-Control-Allow-Origin': new URL(page.url()).origin, 'Access-Control-Allow-Credentials': 'true' },
+            })
+        })
+        const dl = new DownloadPage(page)
+        await page.goto(routes.download)
+        await dl.albumBtn.click()
+        await page.getByTestId('download-search').fill('first')
+        const results = page.getByTestId('server-albums').locator('[data-server-album]')
+        await expect(results).toHaveCount(10)
+        await page.getByTestId('album-results').getByTestId('show-more').click()
+        await expect(results).toHaveCount(20)
+
+        await page.getByTestId('download-search').fill('second')
+        await expect(results).toHaveCount(10)
+        expect(asked.filter(a => a.startsWith('second:'))).toEqual(['second:10'])
+    })
+
     test('album search lists a server album with its count, opens it, and adds it to the library', async ({ page }) => {
         const api = await apiLoginAs(DOWNLOAD_USERNAME, DOWNLOAD_PASSWORD)
         let removed: string | null = null

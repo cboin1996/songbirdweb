@@ -772,6 +772,27 @@ test.describe('player queue', () => {
             // Again: it pauses.
             await page.getByTestId('collection-play').click()
             await expect(player.playPause).toHaveAttribute('title', 'play')
+
+            // A row tap in the playlist pop-up plays that song now and keeps the queue.
+            const currentSong = async () => (await (await api.get(`${API_V1}/player/state`)).json()).current_song_uuid
+            await page.locator(`[data-song-id="${b}"]`).filter({ visible: true }).last().getByTestId('song-track-name').first().click()
+            await expect.poll(currentSong, { timeout: 10000 }).toBe(b)
+            await expect.poll(serverQueue, { timeout: 10000 }).toEqual([a, b])
+
+            // Header play, shuffle on: a random song starts, here the last.
+            await page.getByRole('button', { name: 'Close' }).click()
+            await player.playPause.click()
+            await expect(player.playPause).toHaveAttribute('title', 'play')
+            await api.put(`${API_V1}/player/state`, {
+                data: { shuffle: true, repeat: 'off', queue: [x], queue_index: 0, current_song_uuid: x },
+            })
+            await page.addInitScript(() => { Math.random = () => 0.999 })
+            await page.goto(routes.libraryPlaylists)
+            await player.waitForBar(10000)
+            await expect(player.shuffle).toHaveAttribute('aria-pressed', 'true')
+            await tile.click()
+            await page.getByTestId('collection-play').click()
+            await expect.poll(currentSong, { timeout: 10000 }).toBe(b)
         } finally {
             if (playlistId) await api.delete(`${API_V1}/playlists/${playlistId}`)
             await api.dispose()

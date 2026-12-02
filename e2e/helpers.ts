@@ -251,6 +251,16 @@ export async function playLibraryPaused(
     return started
 }
 
+// A public song on an album in this account's library, for tests that share one.
+export async function publicAlbumSong(api: APIRequestContext) {
+    const library = await (await api.get(`${API_V1}/songs/library`)).json()
+    return library.find((s: any) => s.album_id && !s.owner_id && s.properties?.trackName)
+}
+
+export function isAudioPlaying(page: Page): Promise<boolean> {
+    return page.evaluate(() => [...document.querySelectorAll('audio')].some(a => !a.paused))
+}
+
 // Playwright can't background a page without closing it, so drive the
 // visibility transition the way the player observes it.
 export async function setVisibility(page: Page, state: 'hidden' | 'visible') {
