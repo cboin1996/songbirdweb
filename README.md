@@ -84,7 +84,7 @@ The Dockerfile uses the Next.js standalone output and runs as a non-root user on
 
 **Explore**: The `/explore` page fetches aggregated stats (`GET /songs/explore`) and lets users browse most-played, most-downloaded, most-saved, and recently-added songs across configurable time windows (today / this week / all time).
 
-**Share links**: Any song can generate a time-limited share token. The recipient visits `/share/<token>` — a public page that shows track info and offers a direct download without requiring login.
+**Share links**: A song, an album or a playlist can be shared by a time-limited link (a song 7 days; an album or playlist 1 day, public songs only). The recipient visits `/share/<token>` without logging in: track info and a download, and for a collection a download per song or all as a zip. Signed in, the same link opens a pop-up to play it, add its songs to the library, or save a copy of the playlist.
 
 **Admin**: `/admin` is accessible only to users with `role=admin`. It lists all users and allows changing roles, toggling active status, and deleting accounts.
 

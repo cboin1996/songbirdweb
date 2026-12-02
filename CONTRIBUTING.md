@@ -67,7 +67,8 @@ Common patterns:
 
 - **Play one song from a list:** `play(song, list, context)` — passing the list sets the queue so skip-next/prev works naturally. The `context` object (`{ label, href, id }`) appears as a "Playing from <label>" line above the player.
 - **Insert next:** `insertNext(song)` — drops the song right after the currently playing one. `manual_next` is persisted server-side.
-- **Add many to queue:** there is no public batch API; multiple `insertNext` calls work but show a toast each time. If you need bulk-enqueue, extend the context.
+- **Add many to queue:** `queueSongs(songs, 'next' | 'last')` — one request and one toast; a song already queued moves.
+- **Play one song now, keeping the queue:** `playNow(song)`.
 - **Don't directly mutate the audio element.** Use `play / pause / resume / skipNext / skipPrev`.
 
 For player API details see `docs/STATE.md`.

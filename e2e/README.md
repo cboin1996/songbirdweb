@@ -62,7 +62,8 @@ and starts a prod server automatically; just run `npx playwright test --project=
 | `download.spec.ts`     | Song / album / URL modes                                         |
 | `explore.spec.ts`      | Window/sort/view filters, search                                 |
 | `settings.spec.ts`     | Password change, clear cache                                     |
-| `share.spec.ts`        | Share kebab + `/share/[token]` page                              |
+| `share.spec.ts`        | Share kebab + `/share/[token]` page for one song                  |
+| `collection-share.spec.ts` | Album and playlist links: signed out (artwork, per-song and zip download, refusals) and signed in (play, add, save a copy; own user `E2E_OFFLINE-share`) |
 | `offline.spec.ts`      | OfflineGuard pages, banner, cached-only library                   |
 | `info.spec.ts`         | Info page renders, no console errors                             |
 | `admin.spec.ts`        | Admin gating, system stats, user table                           |
@@ -74,12 +75,14 @@ and starts a prod server automatically; just run `npx playwright test --project=
 |-------------------|-----------------------------------------------------------------------|
 | `sw.spec.ts`      | SW registers, becomes controller, version bumps purge old caches, an install while signed out does not store the sign-in page as the library, a library visit made online is stored and opens on the next offline launch |
 | `offline.spec.ts` | `/library` from cache when offline, `/offline` fallback, manifest, cache audit — read-only, main test user |
+| `offline-tabs.spec.ts` | Every library tab offline, switching without stopping playback, an unsaved song in a pop-up; own user `E2E_OFFLINE-tabs` |
 | `offline-songs.spec.ts` | Saving songs and playing them offline: saved song plays, offline advance steps over unsaved songs (also in a dead zone, where the browser still says online), taps and skip-back that cannot play change nothing, a launch offline on an empty file plays on with one press, the queue marks unsaved songs and counts the saved ones, shuffle and repeat-all laps, end of queue, first play in airplane mode, the 401-on-download retry, save-all's refresh (before each song, dead refresh, refused downloads). Serial, own `E2E_OFFLINE` user — these write the user's server-side offline list and player state |
 
 ### `e2e-mobile/` (mobile project)
 
 | File                  | Coverage                                                            |
 |-----------------------|---------------------------------------------------------------------|
+| `collection-menus.spec.ts` | Album card long-press menu and pop-up header menu                 |
 | `responsive.spec.ts`  | Long-press → select mode, sticky header off, compact card layout, mobile player tap targets, queue→source link closes panel |
 
 ## Environment
@@ -101,7 +104,7 @@ Tests read from `.env.local` at repo root:
 | `E2E_LIBRARY_USERNAME` / `_PASSWORD` | library.spec.ts                                   |
 | `E2E_SEARCH_USERNAME` / `_PASSWORD`  | search.spec.ts (library search block)             |
 | `E2E_ERROR_USERNAME` / `_PASSWORD`   | error-states.spec.ts                              |
-| `E2E_OFFLINE_USERNAME` / `_PASSWORD` | e2e-prod/offline-songs.spec.ts                    |
+| `E2E_OFFLINE_USERNAME` / `_PASSWORD` | e2e-prod/offline-songs.spec.ts; with suffixes `-art`, `-lib`, `-prefetch`, `-tabs`, `-share` the specs that need their own account |
 | `NEXT_PUBLIC_API_BASE_URL`        | Empty in dev (browser uses relative URLs through Next proxy) |
 | `E2E_API_BASE_URL`                | Override when API is on a different host                |
 
@@ -128,6 +131,8 @@ UI for setup.
 |---------------------------------------|-----------------------------------------------------------|
 | `login(page)`                         | Sets httpOnly cookies in the browser; lands on `/download`|
 | `apiLogin()`                          | Authenticated `APIRequestContext` for state setup         |
+| `publicAlbumSong(api)`                | A public library song on an album                          |
+| `isAudioPlaying(page)`                | Whether any audio element is playing                       |
 | `uniq(prefix)`                        | `<prefix>-<timestamp>-<rand>` for collision-free test data |
 | `purgePlaylistsByPrefix(api, prefix)` | Delete any playlist whose name starts with `prefix`       |
 | `pickFirstLibrarySong(api)`           | Grab any library song UUID + track for tests that just need *a* song |

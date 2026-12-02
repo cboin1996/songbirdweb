@@ -32,6 +32,10 @@ interface PlayerContextValue {
   toggleShuffle: () => void
   toggleRepeat: () => void
   insertNext: (song) => void          // inject after the current track (manual_next)
+  queueSongs: (songs, position) => void // play next / play last for many; a queued song moves
+  playNow: (song) => void             // insert after the current track and skip to it
+  onLibraryAdd: (song) => void        // keep the queue in step with library changes
+  onLibraryRemove: (songId) => void
   removeFromQueue: (index: number) => void
   reorderQueue: (fromIdx, toIdx) => void
   showToast: (msg, error?) => void    // small status pill near the player
