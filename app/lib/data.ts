@@ -252,14 +252,29 @@ const DOWNLOAD_FILE_PATH = /\/v1\/download\/[^/?]+/
 // after a moment makes the app ask the server something small, with a short patience of
 // its own; if that goes unanswered too, the server is taken as unreachable now.
 // Not for song files, which are legitimately long.
-const SLOW_REQUEST_MS = 1500
-const SILENCE_PROBE_MS = 1500
+//
+// "A moment" follows the connection: a weak signal answers every request slowly, and a
+// fixed second and a half took each slow answer for a dead line, so the app went
+// offline and back with every request. Patience is three times the recent answer time,
+// never under these floors and never over the cap.
+const SLOW_REQUEST_MS = 2500
+const SILENCE_PROBE_MS = 3000
+const SILENCE_CAP_MS = 10000
+
+// Recent answer time of API requests, smoothed, in ms; 0 until the first answer.
+let answerMs = 0
+function recordAnswer(ms: number) {
+  answerMs = answerMs ? answerMs * 0.7 + ms * 0.3 : ms
+}
+function patience(floor: number): number {
+  return Math.min(SILENCE_CAP_MS, Math.max(floor, answerMs * 3))
+}
 
 // One probe at a time, shared: slow requests that pile up behind a dead connection ask the
 // server once between them, not once each.
 let silenceProbe: Promise<boolean> | null = null
 function probeServer(): Promise<boolean> {
-  silenceProbe ??= fetch(`${API_V1}/health`, { cache: 'no-store', signal: AbortSignal.timeout(readTestOverride('__silenceProbeMs', SILENCE_PROBE_MS)) })
+  silenceProbe ??= fetch(`${API_V1}/health`, { cache: 'no-store', signal: AbortSignal.timeout(patience(readTestOverride('__silenceProbeMs', SILENCE_PROBE_MS))) })
     .then(r => answeredByServer(r))
     .catch(() => false)
     .finally(() => { silenceProbe = null })
@@ -275,7 +290,7 @@ function watchForSilence(url: string): () => void {
     // The request itself was answered while the probe ran: the server is there.
     if (answered || settled) return
     markServerUnreachable()
-  }, readTestOverride('__slowRequestMs', SLOW_REQUEST_MS))
+  }, patience(readTestOverride('__slowRequestMs', SLOW_REQUEST_MS)))
   return () => { settled = true; clearTimeout(timer) }
 }
 
@@ -285,6 +300,7 @@ function watchForSilence(url: string): () => void {
 async function sendRequest(args: { url: string; method: string; signal?: AbortSignal }, options: RequestInit): Promise<Response> {
   let response: Response;
   const stopWatch = watchForSilence(args.url)
+  const sentAt = Date.now()
   try {
     response = await fetch(args.url, options);
   } catch {
@@ -299,7 +315,10 @@ async function sendRequest(args: { url: string; method: string; signal?: AbortSi
     markServerUnreachable();
     throw new FetchError(`server unavailable: ${args.method} ${args.url}`, 0);
   }
-  if (typeof window !== 'undefined' && answeredByServer(response, args.url)) window.dispatchEvent(new CustomEvent(EVENTS.serverReachable))
+  if (typeof window !== 'undefined' && answeredByServer(response, args.url)) {
+    if (!DOWNLOAD_FILE_PATH.test(args.url)) recordAnswer(Date.now() - sentAt)
+    window.dispatchEvent(new CustomEvent(EVENTS.serverReachable))
+  }
   return response;
 }
 

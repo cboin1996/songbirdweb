@@ -51,4 +51,22 @@ describe('watchForSilence', () => {
         await jest.advanceTimersByTimeAsync(150)
         expect(healthCalls).toBe(1)
     })
+
+    it('on a slow but working connection, waits longer before asking, so slow answers do not read as offline', async () => {
+        const { fetchLibrarySongs } = await load()
+        // Floor 100 ms in tests; answers here take about a second.
+        for (let i = 0; i < 3; i++) {
+            const pending = fetchLibrarySongs()
+            await jest.advanceTimersByTimeAsync(1000)
+            libraryDone(json([]))
+            healthDone?.(json({ ok: true }))
+            await pending
+        }
+        const asked = healthCalls
+        void fetchLibrarySongs()
+        await jest.advanceTimersByTimeAsync(1500) // slower than the floor, normal for this line
+        expect(healthCalls).toBe(asked)
+        await jest.advanceTimersByTimeAsync(2000) // three times the usual: now it asks
+        expect(healthCalls).toBe(asked + 1)
+    })
 })

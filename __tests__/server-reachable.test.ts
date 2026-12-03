@@ -83,9 +83,9 @@ describe('a request that hangs while the server is not answering at all', () => 
 
         const saved = data.savePlayerState(() => state)
         saved.catch(() => {})
-        await jest.advanceTimersByTimeAsync(1400)
+        await jest.advanceTimersByTimeAsync(5400)
         expect(signal.isOffline()).toBe(false)
-        await jest.advanceTimersByTimeAsync(1700)   // 1.5s of waiting, then 1.5s for the probe
+        await jest.advanceTimersByTimeAsync(200)   // 2.5s of waiting, then 3s for the probe
         expect(signal.isOffline()).toBe(true)
         await jest.advanceTimersByTimeAsync(15000)
     })
