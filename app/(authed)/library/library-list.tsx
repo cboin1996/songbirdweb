@@ -475,17 +475,9 @@ export default function LibraryList() {
         playlists: { label: 'Playlists', href: `${routes.library}?view=playlists` },
     }
 
-    const viewContextId = viewMode === 'songs' ? 'library' : viewMode
-    // This view's "play all" is what the player is on. A search plays its own matches, so it always starts afresh.
-    const playingThisView = !deferredQuery && playContextId === viewContextId
-
     function playAll() {
-        if (playingThisView) {
-            isPlaying ? pause() : resume()
-            return
-        }
         const baseCtx = VIEW_CONTEXT[viewMode]
-        const ctx = { ...baseCtx, id: viewContextId }
+        const ctx = { ...baseCtx, id: viewMode === 'songs' ? 'library' : viewMode }
         if (viewMode === 'albums') {
             // Albums: source = album view (not per-song), keep generic ctx
             const allAlbumSongs = [...albumGrouped.values()].flat().flatMap(a => a.songs).filter(s => s.properties)
@@ -501,11 +493,16 @@ export default function LibraryList() {
         }
     }
 
+    // The card's play button: pauses or resumes the album it is already on.
     function playAlbum(album: LibraryAlbum) {
         if (albumContextMatches(album, playContextId)) {
             isPlaying ? pause() : resume()
             return
         }
+        startAlbum(album)
+    }
+
+    function startAlbum(album: LibraryAlbum) {
         const first = startSong(album.songs.filter(s => s.properties))
         if (!first?.properties) return
         const ctx = albumContext(album)
@@ -831,12 +828,11 @@ export default function LibraryList() {
             {/* Toolbar */}
             <div className="relative flex flex-wrap gap-3 items-center mb-2 py-2">
                 <button
-                    data-testid="library-play-all"
                     onClick={playAll}
                     className="flex items-center gap-1.5 px-3 py-1 bg-sky-500 hover:bg-sky-400 text-white rounded-full text-sm font-medium transition-colors"
                 >
-                    {playingThisView && isPlaying ? <FaPause size={9} /> : <FaPlay size={9} />}
-                    {playingThisView && isPlaying ? 'pause' : `play all${deferredQuery ? ` (${displaySongs.length})` : ''}`}
+                    <FaPlay size={9} />
+                    play all{deferredQuery ? ` (${displaySongs.length})` : ''}
                 </button>
                 {/* Desktop: search takes the room between play all and the icons, up to a width that
                     still reads as a field on a wide screen. Mobile: play all and
@@ -1203,8 +1199,7 @@ export default function LibraryList() {
                     title={albumModal?.name ?? ''}
                     titleActions={
                         <CollectionHeaderActions
-                            playing={albumContextMatches(albumModal, playContextId) && isPlaying}
-                            onPlay={() => playAlbum(albumModal)}
+                            onPlay={() => startAlbum(albumModal)}
                             onMenu={pos => setAlbumMenu({ album: albumModal, pos })}
                         />
                     }
@@ -1252,6 +1247,7 @@ export default function LibraryList() {
                     open={publishModalOpen}
                     onClose={() => setPublishModalOpen(false)}
                     title="Publish songs"
+                    showAlbum
                     songs={eligibleSongs.map(s => ({ uuid: s.uuid, properties: s.properties, artwork_cached: s.artwork_cached, artwork_updated_at: s.artwork_updated_at }))}
                     selectable
                     initialSelected={new Set(eligibleSongs.filter(s => s.eligible).map(s => s.uuid))}

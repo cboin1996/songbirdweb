@@ -211,10 +211,15 @@ export default function PlaylistsView({
         try { await reorderPlaylistSongs(modalPlaylist.id, reordered.map(s => s.uuid)) } catch {}
     }
 
+    // The card's play button: pauses or resumes the playlist it is already on.
+    function toggleOrPlay(songs: PlaylistSong[], pl: Playlist) {
+        if (playContext?.id === pl.id) { if (isPlaying) pause(); else resume(); return }
+        playAll(songs, pl)
+    }
+
     function playAll(songs: PlaylistSong[], pl: Playlist) {
         const playable = songs.filter(s => s.properties)
         if (!playable.length) return
-        if (playContext?.id === pl.id) { if (isPlaying) pause(); else resume(); return }
         const first = startSong(playable)
         if (!first) return
         const ctx = source(pl)
@@ -253,7 +258,6 @@ export default function PlaylistsView({
                 </form>
             ) : (
                 <CollectionHeaderActions
-                    playing={playContext?.id === modalPlaylist.id && isPlaying}
                     onPlay={() => playAll(modalSongs.map(p => modalFull.get(p.uuid)).filter((x): x is PlaylistSong => !!x), modalPlaylist)}
                     onMenu={pos => setMenu({ pl: modalPlaylist, pos, songs: modalSongs.map(p => modalFull.get(p.uuid)).filter((x): x is PlaylistSong => !!x), header: true })}
                 />
@@ -320,7 +324,7 @@ export default function PlaylistsView({
                                         onClick={async e => {
                                             e.stopPropagation()
                                             const songs = await fetchPlaylistSongs(pl.id)
-                                            playAll(songs, pl)
+                                            toggleOrPlay(songs, pl)
                                         }}
                                         className="bg-black/40 rounded-full p-3 cursor-pointer"
                                     >

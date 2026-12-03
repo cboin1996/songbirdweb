@@ -647,7 +647,7 @@ test.describe('player queue', () => {
             await expect(player.playPause).toHaveAttribute('title', 'pause')
             await expect(row.getByTestId('row-playing')).toHaveAttribute('data-playing', 'true')
             await expect(modal.getByTestId('row-playing')).toHaveCount(1)
-            await expect(modal.getByTestId('collection-play')).toHaveText(/pause|play all/)
+            await expect(modal.getByTestId('collection-play')).toHaveText('play all')
             await expect.poll(async () => (await serverQueue()).filter(id => id !== tapped), { timeout: 10000 })
                 .toEqual(before.filter(id => id !== tapped))
 
@@ -774,10 +774,10 @@ test.describe('player queue', () => {
             await page.getByTestId('collection-play').click()
             await expect.poll(async () => (await (await api.get(`${API_V1}/player/state`)).json()).current_song_uuid,
                 { timeout: 10000 }).toBe(a)
-            await expect(page.getByTestId('collection-play')).toHaveText('pause')
-            // Again: it pauses.
-            await page.getByTestId('collection-play').click()
+            // Pausing is the player's job: the header button keeps saying "play all".
+            await player.playPause.click()
             await expect(player.playPause).toHaveAttribute('title', 'play')
+            await expect(page.getByTestId('collection-play')).toHaveText('play all')
 
             // A row tap in the playlist pop-up plays that song now and keeps the queue.
             const currentSong = async () => (await (await api.get(`${API_V1}/player/state`)).json()).current_song_uuid

@@ -12,7 +12,7 @@ import { useOnline } from '../../lib/use-online'
 import SongPickerModal from '../../components/song-picker-modal'
 import CollectionSongRow, { COLLECTION_ROW_H, type CollectionSong } from '../../components/collection-song-row'
 import CollectionMenu, { CollectionHeaderActions, type MenuPos } from '../../components/collection-menu'
-import { usePlayerActions, usePlayerSelector } from '../../components/player'
+import { usePlayerActions } from '../../components/player'
 import { useStartSong } from '../../components/use-start-song'
 import { useToast } from '../../components/toast'
 
@@ -29,10 +29,8 @@ export default function SignedInCollection({ token, info }: { token: string; inf
     const { showToast } = useToast()
     const online = useOnline()
     const { cachedIds } = useOfflineSave()
-    const { play, pause, resume } = usePlayerActions()
+    const { play } = usePlayerActions()
     const startSong = useStartSong()
-    const isPlaying = usePlayerSelector(s => s.isPlaying)
-    const playContextId = usePlayerSelector(s => s.playContext?.id)
     const [menu, setMenu] = useState<MenuPos | null>(null)
 
     const library = useQuery({ queryKey: queryKeys.librarySongs, queryFn: fetchLibrarySongs })
@@ -73,7 +71,6 @@ export default function SignedInCollection({ token, info }: { token: string; inf
     })
 
     function playAll() {
-        if (playContextId === source.id) { isPlaying ? pause() : resume(); return }
         const first = startSong(songs)
         if (!first?.properties) return
         const queue = songs.map(s => ({ uuid: s.uuid, properties: s.properties!, artwork_updated_at: s.artwork_updated_at, source }))
@@ -87,7 +84,7 @@ export default function SignedInCollection({ token, info }: { token: string; inf
                 open
                 onClose={() => router.push(routes.library)}
                 title={info.name ?? ''}
-                titleActions={<CollectionHeaderActions playing={playContextId === source.id && isPlaying} onPlay={playAll} onMenu={setMenu} />}
+                titleActions={<CollectionHeaderActions onPlay={playAll} onMenu={setMenu} />}
                 toolbar={((library.isSuccess && missing > 0) || info.kind === 'playlist') && (
                     <>
                         {library.isSuccess && missing > 0 && (

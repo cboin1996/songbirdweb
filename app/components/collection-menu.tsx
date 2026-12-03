@@ -11,7 +11,7 @@ import { useOnline } from '../lib/use-online'
 import { usePlayerActions } from './player'
 import { useToast } from './toast'
 import type { CollectionSong, CollectionSource } from './collection-song-row'
-import { FaEllipsisV, FaPause, FaPlay } from 'react-icons/fa'
+import { FaEllipsisV, FaPlay } from 'react-icons/fa'
 
 export interface MenuItem {
     label: string
@@ -220,9 +220,8 @@ export function CardMenuButton({ onMenu }: { onMenu: (pos: MenuPos) => void }) {
     )
 }
 
-/** A pop-up header's "play all" button and ⋮ menu button. */
-export function CollectionHeaderActions({ playing, onPlay, onMenu }: {
-    playing: boolean
+/** A pop-up header's "play all" button, which always starts the collection afresh, and ⋮ menu button. */
+export function CollectionHeaderActions({ onPlay, onMenu }: {
     onPlay: () => void
     onMenu: (pos: MenuPos) => void
 }) {
@@ -233,8 +232,8 @@ export function CollectionHeaderActions({ playing, onPlay, onMenu }: {
                 onClick={onPlay}
                 className="flex items-center gap-1.5 px-3 py-1 bg-sky-500 hover:bg-sky-400 text-white rounded-full text-sm font-medium transition-colors touch-manipulation"
             >
-                {playing ? <FaPause size={9} /> : <FaPlay size={9} />}
-                {playing ? 'pause' : 'play all'}
+                <FaPlay size={9} />
+                play all
             </button>
             <button
                 data-testid="collection-menu-button"

@@ -8,7 +8,6 @@ const RESULT_LIMIT = 8
 interface Props {
     /** The album the song is on now (or the last pick), as shown. */
     name: string
-    artist: string
     /** A pick: the choice to send with the save, and the name/artist to show. */
     onPick: (choice: AlbumChoice, shown: { name: string; artist: string }) => void
     /** The album artist a new album gets: '' lets the server use the track artist. */
@@ -20,7 +19,7 @@ interface Props {
  * Typing alone changes nothing; only a pick does, so a song can't land on a
  * near-duplicate album by a typo.
  */
-export default function AlbumPicker({ name, artist, onPick, newAlbumArtist }: Props) {
+export default function AlbumPicker({ name, onPick, newAlbumArtist }: Props) {
     const [query, setQuery] = useState(name)
     const [open, setOpen] = useState(false)
     const [results, setResults] = useState<AlbumSummary[]>([])
@@ -97,7 +96,6 @@ export default function AlbumPicker({ name, artist, onPick, newAlbumArtist }: Pr
                 }}
                 className="w-full rounded-lg bg-gray-100 dark:bg-gray-900 border border-transparent focus:border-sky-500 px-3 py-1.5 text-base md:text-sm outline-none transition-colors"
             />
-            {!open && artist && <span className="block text-xs text-gray-400 mt-0.5 px-1 truncate">{artist}</span>}
             {open && (
                 <ul
                     id={listId}

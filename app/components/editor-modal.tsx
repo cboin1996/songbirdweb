@@ -2837,7 +2837,6 @@ export default function EditorModal({
                 <span className="text-xs text-gray-400">{label}</span>
                 <AlbumPicker
                   name={String(props.collectionName ?? '')}
-                  artist={String(props.collectionArtistName ?? '')}
                   newAlbumArtist={String(props.collectionArtistName ?? '')}
                   onPick={(choice, shown) => {
                     albumChoiceRef.current = choice

@@ -36,6 +36,8 @@ interface SongPickerModalProps {
     // ineligible rows (uuid → list of missing field labels)
     disabledItems?: Record<string, string[]>
     showTrackNumber?: boolean
+    // The album beside the artist, where the choice depends on it (publishing).
+    showAlbum?: boolean
     testId?: string
     // Draws a row's song in place of the plain artwork and title (the
     // album and playlist pop-ups use the library's playable row).
@@ -54,6 +56,7 @@ export default function SongPickerModal({
     emptyState = 'no songs',
     disabledItems,
     showTrackNumber = false,
+    showAlbum = false,
     testId,
     renderSong,
     rowHeight = ROW_H,
@@ -278,7 +281,7 @@ export default function SongPickerModal({
                                                     <p className="text-sm font-medium truncate">{sp?.trackName ?? '—'}</p>
                                                     {isDisabled
                                                         ? <p className="text-xs text-amber-500 truncate">missing: {missingFields.join(', ')}</p>
-                                                        : <p className="text-xs text-gray-400 truncate">{sp?.artistName ?? '—'}</p>
+                                                        : <p className="text-xs text-gray-400 truncate">{sp?.artistName ?? '—'}{showAlbum && ` · ${sp?.collectionName || 'no album'}`}</p>
                                                     }
                                                 </div>
                                                 </>)}
