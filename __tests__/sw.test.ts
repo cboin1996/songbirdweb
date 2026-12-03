@@ -72,6 +72,7 @@ function boot(fetchImpl: (url: string) => Promise<FakeResponse>) {
             handlers.fetch({
                 request: { url: `https://songbird.test${path}`, method: init.method ?? 'GET', mode: init.mode ?? 'cors', headers: { get: (h: string) => init.headers?.[h] ?? null } },
                 respondWith: (p: Promise<FakeResponse>) => { answered = p },
+                waitUntil: () => {},
             })
             return answered ? { handled: true as const, response: await answered } : { handled: false as const }
         },
@@ -200,6 +201,49 @@ describe('page loads offline', () => {
         const sw = await offlineAfterInstall()
         const res = await sw.request('/explore?x=1', { mode: 'navigate' })
         expect(res.handled && res.response.body).toBe('<html>')
+    })
+})
+
+describe('page loads on a slow network', () => {
+    afterEach(() => jest.useRealTimers())
+
+    it('answer with the stored copy after 3s, and store the network\'s answer when it comes', async () => {
+        let slow = false
+        let release: (r: FakeResponse) => void = () => {}
+        const sw = boot(async () => {
+            if (!slow) return new FakeResponse('<html>albums tab')
+            return new Promise<FakeResponse>(resolve => { release = resolve })
+        })
+        await sw.install()
+        await sw.request('/library?view=albums', { mode: 'navigate' })
+        slow = true
+        jest.useFakeTimers()
+        let body: unknown = 'waiting'
+        const answered = sw.request('/library?view=albums', { mode: 'navigate' }).then(res => { body = res.handled && res.response.body })
+        await jest.advanceTimersByTimeAsync(2900)
+        expect(body).toBe('waiting')
+        await jest.advanceTimersByTimeAsync(200)
+        await answered
+        expect(body).toBe('<html>albums tab')
+
+        release(new FakeResponse('<html>albums tab, new'))
+        await jest.advanceTimersByTimeAsync(0)
+        const stored = [...sw.stores.values()].map(store => store.get('https://songbird.test/library?view=albums')?.body).filter(Boolean)
+        expect(stored).toContain('<html>albums tab, new')
+    })
+
+    it('with no stored copy, wait for the network however long it takes', async () => {
+        let release: (r: FakeResponse) => void = () => {}
+        const sw = boot(async req => String((req as unknown as { url?: string }).url ?? req).endsWith('/explore') ? new Promise<FakeResponse>(resolve => { release = resolve }) : ok())
+        await sw.install()
+        jest.useFakeTimers()
+        let body: unknown = 'waiting'
+        const answered = sw.request('/explore', { mode: 'navigate' }).then(res => { body = res.handled && res.response.body })
+        await jest.advanceTimersByTimeAsync(10000)
+        expect(body).toBe('waiting')
+        release(new FakeResponse('<html>explore'))
+        await answered
+        expect(body).toBe('<html>explore')
     })
 })
 
