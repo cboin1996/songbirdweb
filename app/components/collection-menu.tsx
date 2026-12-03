@@ -60,11 +60,18 @@ export default function CollectionMenu({ pos, onClose, songs, source, share, bef
         return () => window.removeEventListener('keydown', close)
     }, [onClose])
 
-    // Placed from where it was opened; a scroll (page or any list) moves that away. Its own scroll doesn't.
+    // Placed from where it was opened; scrolling the page or a list moves that away. Its own
+    // scroll doesn't. Only the user's scroll counts (wheel, swipe): a list that settles or
+    // restores its position just after the menu opens must not close it.
     useEffect(() => {
         const close = (e: Event) => { if (!ref.current?.contains(e.target as Node)) onClose() }
-        document.addEventListener('scroll', close, true)
-        return () => document.removeEventListener('scroll', close, true)
+        const opts = { capture: true, passive: true }
+        document.addEventListener('wheel', close, opts)
+        document.addEventListener('touchmove', close, opts)
+        return () => {
+            document.removeEventListener('wheel', close, opts)
+            document.removeEventListener('touchmove', close, opts)
+        }
     }, [onClose])
 
     return createPortal(

@@ -31,6 +31,8 @@ test.describe('collection share links', () => {
 
                 const pl = await (await api.post(`${API_V1}/playlists`, { data: { name, icon: 'music' } })).json()
                 playlistId = pl.id
+                // A playlist with nothing public is refused a link, so it gets the public song.
+                await api.post(`${API_V1}/playlists/${pl.id}/songs`, { data: { song_uuid: song!.uuid } })
                 await page.goto(routes.libraryPlaylists)
                 const tile = page.locator('button').filter({ hasText: name }).first()
                 await tile.click({ button: 'right' })

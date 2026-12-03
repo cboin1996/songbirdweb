@@ -574,8 +574,8 @@ test.describe('Offline saving and playback', () => {
     const overlayRows = overlay.locator('[data-qi]')
     await expect(overlayRows.first()).toBeVisible()
     await expect(overlay.getByTestId('queue-offline-summary')).toHaveText(`offline — 1 of ${ids.length} available`)
-    const overlayRendered = await overlayRows.count()
-    await expect(overlay.locator('[data-unsaved]')).toHaveCount(overlayRendered - 1)
+    // The list renders in steps as it measures; compare once it has settled.
+    await expect.poll(async () => (await overlayRows.count()) - (await overlay.locator('[data-unsaved]').count())).toBe(1)
     await overlayRows.nth(1).locator('button').first().click()
     await expect(page.getByTestId('toast')).toContainText(/not saved offline/i)
     await expect(overlayRows.first()).toBeVisible()

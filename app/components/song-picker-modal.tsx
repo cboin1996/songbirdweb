@@ -159,7 +159,7 @@ export default function SongPickerModal({
     if (!open) return null
 
     const body = (
-        <div data-testid={testId} className="fixed inset-x-0 top-[var(--offline-banner-h,0px)] bottom-[var(--player-bar-h,88px)] sm:inset-x-0 sm:bottom-0 z-[80] flex items-end sm:items-center justify-center">
+        <div data-testid={testId} className="fixed inset-x-0 top-[var(--offline-banner-h,0px)] bottom-[var(--player-bar-h,88px)] z-[80] flex items-end sm:items-center justify-center">
             {/* backdrop */}
             <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={onClose} />
             <div className="relative z-10 w-full sm:w-[480px] max-h-[min(85svh,calc(100%-0.5rem))] sm:max-h-[min(85vh,calc(100%-2rem))] flex flex-col bg-surface border border-gray-200 dark:border-gray-700 rounded-t-2xl sm:rounded-lg shadow-lg overflow-hidden">

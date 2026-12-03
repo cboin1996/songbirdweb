@@ -1,6 +1,7 @@
 'use client'
 import React, { useEffect, useId, useRef, useState } from 'react'
-import { searchAlbums, type AlbumChoice, type AlbumSummary } from '../lib/data'
+import { FaLock } from 'react-icons/fa'
+import { searchAlbums, type AlbumChoice, type AlbumResult, type AlbumSummary } from '../lib/data'
 
 const SEARCH_DEBOUNCE_MS = 250
 const RESULT_LIMIT = 8
@@ -22,7 +23,7 @@ interface Props {
 export default function AlbumPicker({ name, onPick, newAlbumArtist }: Props) {
     const [query, setQuery] = useState(name)
     const [open, setOpen] = useState(false)
-    const [results, setResults] = useState<AlbumSummary[]>([])
+    const [results, setResults] = useState<AlbumResult[]>([])
     const [loading, setLoading] = useState(false)
     const [active, setActive] = useState(0)
     const listId = useId()
@@ -47,11 +48,12 @@ export default function AlbumPicker({ name, onPick, newAlbumArtist }: Props) {
 
     const typed = query.trim()
     const exact = results.some(r => r.name.toLowerCase() === typed.toLowerCase())
-    const options: { key: string; label: string; sub?: string; pick: () => void }[] = [
+    const options: { key: string; label: string; sub?: string; locked?: boolean; pick: () => void }[] = [
         ...results.map(r => ({
             key: r.id,
             label: r.name,
-            sub: r.artist,
+            sub: albumDetail(r),
+            locked: r.private,
             pick: () => onPick({ id: r.id }, { name: r.name, artist: r.artist }),
         })),
         ...(typed && !exact ? [{
@@ -112,7 +114,10 @@ export default function AlbumPicker({ name, onPick, newAlbumArtist }: Props) {
                             onMouseEnter={() => setActive(i)}
                             className={`px-3 py-2 cursor-pointer text-sm ${i === active ? 'bg-sky-500/10 text-sky-500' : ''}`}
                         >
-                            <span className="block truncate">{o.label}</span>
+                            <span className="block truncate">
+                                {o.locked && <FaLock size={9} role="img" aria-label="private" className="inline mr-1.5 -mt-0.5 text-gray-400" />}
+                                {o.label}
+                            </span>
                             {o.sub && <span className="block truncate text-xs text-gray-400">{o.sub}</span>}
                         </li>
                     ))}
@@ -123,4 +128,10 @@ export default function AlbumPicker({ name, onPick, newAlbumArtist }: Props) {
             )}
         </div>
     )
+}
+
+/** Tells same-named albums apart: "Pink Floyd · 8 songs · iTunes". */
+export function albumDetail(r: AlbumResult): string {
+    const count = `${r.song_count} ${r.song_count === 1 ? 'song' : 'songs'}`
+    return [r.artist, count, r.provider === 'itunes' ? 'iTunes' : null].filter(Boolean).join(' · ')
 }

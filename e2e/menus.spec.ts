@@ -1,5 +1,6 @@
 import { test, expect } from './fixtures/test'
 import { login } from './helpers'
+import { routes } from './routes'
 import { LibraryPage, PlayerBar } from './pages'
 
 // Small UI rules: the queue's search sits in its header row, the phone nav menu closes
@@ -64,5 +65,18 @@ test.describe('menus and queue header', () => {
         await expect(lib.kebabMenu()).toBeVisible()
         await page.evaluate(() => window.scrollBy(0, 50))
         await expect(lib.kebabMenu()).toBeHidden()
+    })
+
+    test('an album card menu stays open while the list settles and closes when the user scrolls', async ({ page }) => {
+        await page.goto(routes.libraryAlbums)
+        const card = page.locator('[data-album-id]').first()
+        await card.click({ button: 'right' })
+        const menu = page.getByTestId('collection-menu')
+        await expect(menu).toBeVisible()
+        // A scroll the page makes itself (layout, restore) leaves it open.
+        await page.evaluate(() => window.scrollBy(0, 1))
+        await expect(menu).toBeVisible()
+        await page.mouse.wheel(0, 200)
+        await expect(menu).toBeHidden()
     })
 })
