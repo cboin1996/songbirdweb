@@ -1282,7 +1282,7 @@ export interface StoreMatch {
   in_library_count: number
 }
 
-/** iTunes tracks no song on the server stands for; null missing: no iTunes album settled, or with error, iTunes failed. */
+/** iTunes tracks no song on the server stands for; null missing: no iTunes album matches, or with error, iTunes failed. */
 export interface MissingTracks {
   album: AlbumResult
   songs: CatalogSong[]
@@ -1290,8 +1290,6 @@ export interface MissingTracks {
   error: boolean
   /** The iTunes album the tracks were checked against. */
   match?: StoreAlbum | null
-  /** For an album with no iTunes ID: what its name and artist find. */
-  candidates?: StoreAlbum[]
 }
 
 export async function fetchMissingTracks(albumId: string, providerId?: string): Promise<MissingTracks | undefined> {

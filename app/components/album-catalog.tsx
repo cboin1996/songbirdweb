@@ -1,11 +1,12 @@
 'use client'
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
+import Link from 'next/link'
 import { FaPlay } from 'react-icons/fa'
 import { useStartSong } from './use-start-song'
 import { usePlayer } from './player'
-import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query'
-import { addAlbumToLibrary, fetchAlbum, fetchMissingTracks, toPlayableSong, type CatalogSong, type DownloadedSong, type StoreAlbum } from '../lib/data'
-import { mergeAlbumTracks } from '../lib/album-tracks'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { addAlbumToLibrary, fetchAlbum, fetchMissingTracks, toPlayableSong, type CatalogSong, type DownloadedSong } from '../lib/data'
+import { mergeAlbumTracks, songSearchText } from '../lib/album-tracks'
 import { albumCountLabel } from '../lib/show-more'
 import { queryKeys } from '../lib/query-keys'
 import { routes } from '../lib/routes'
@@ -26,10 +27,10 @@ function asDownloaded(s: CatalogSong): DownloadedSong {
 }
 
 /**
- * An album's page, however it was reached: its tracks in order, each in your
- * library, on songbird, or missing (with the per-song download). Missing tracks
- * come from the album's iTunes album; with no iTunes ID, from the one matching
- * its name and artist, or the one you pick. A pick changes only this view.
+ * An album's page, however it was reached: its tracks in order, missing ones
+ * with the per-song download. Missing tracks come from the album's iTunes album;
+ * with no iTunes ID, only from one with exactly its name and artist (`itunesId`
+ * says which when several have them).
  */
 export default function AlbumCatalog({ albumId, itunesId }: { albumId: string; itunesId?: string }) {
     const queryClient = useQueryClient()
@@ -37,8 +38,6 @@ export default function AlbumCatalog({ albumId, itunesId }: { albumId: string; i
     const { play } = usePlayer()
     const startSong = useStartSong()
     const key = ['album-catalog', albumId]
-    const [pick, setPick] = useState(itunesId)
-    const [choosing, setChoosing] = useState(false)
 
     const { data, error, refetch, isLoading } = useQuery({
         queryKey: key,
@@ -58,18 +57,16 @@ export default function AlbumCatalog({ albumId, itunesId }: { albumId: string; i
     })
 
     const missingQuery = useQuery({
-        queryKey: ['album-missing', albumId, pick ?? ''],
-        queryFn: () => fetchMissingTracks(albumId, pick),
+        queryKey: ['album-missing', albumId, itunesId ?? ''],
+        queryFn: () => fetchMissingTracks(albumId, itunesId),
         enabled: !!data,
-        placeholderData: keepPreviousData,
         retry: false,
     })
     const found = missingQuery.data
     const itunesFailed = missingQuery.isError || !!found?.error
     const match = found?.match
-    const candidates = found?.candidates ?? []
-    // The lookup refreshes the album's own track count; a guessed or picked
-    // iTunes album's count shows here only.
+    // The lookup refreshes the album's own track count; a name match's count
+    // shows here only.
     const album = found?.album ?? data?.album
 
     const songs = useMemo(() => (data?.songs ?? []).filter(s => s.properties), [data])
@@ -88,19 +85,13 @@ export default function AlbumCatalog({ albumId, itunesId }: { albumId: string; i
     if (error) return <div className="p-4"><QueryError error={error} retry={refetch} context="album" /></div>
     if (!data || !album) return <p className="p-4 text-gray-400 text-sm">album not found</p>
 
-    const checking = missingQuery.isLoading || missingQuery.isPlaceholderData
-    const mustPick = !match && candidates.length > 0
+    const songSearch = `${routes.downloadSong}?${new URLSearchParams({ query: songSearchText(data.album.name, data.album.artist), mode: 'song', limit: '10' })}`
 
     /** The songs the album has here, as a new queue; missing tracks are skipped. */
     function playAll() {
         const queue = tracks.filter(s => s.songId).map(s => toPlayableSong(s, source))
         const first = startSong(queue)
         if (first) play(first, queue, source)
-    }
-
-    function choose(candidate: StoreAlbum) {
-        setPick(candidate.provider_id)
-        setChoosing(false)
     }
 
     return (
@@ -138,41 +129,21 @@ export default function AlbumCatalog({ albumId, itunesId }: { albumId: string; i
                 )}
                 </div>
             </div>
-            <div data-testid="album-match" className="text-xs text-gray-400 pb-1">
-                {checking ? (
-                    <p>checking iTunes for missing tracks…</p>
+            <p data-testid="album-match" className="text-xs text-gray-400 pb-1">
+                {missingQuery.isLoading ? (
+                    'checking iTunes for missing tracks…'
                 ) : itunesFailed ? (
-                    <p>{"couldn't check iTunes"}</p>
+                    "couldn't check iTunes"
                 ) : match ? (
-                    <p>
-                        {`${found?.missing?.length ? `${found.missing.length} missing` : 'no missing tracks'} · iTunes: “${match.name}”`}
-                        {candidates.length > 1 && (
-                            <button type="button" className="ml-2 text-sky-500 hover:text-sky-400" onClick={() => setChoosing(c => !c)}>
-                                {choosing ? 'cancel' : 'wrong album?'}
-                            </button>
-                        )}
-                    </p>
+                    `${found?.missing?.length ? `${found.missing.length} missing` : 'no missing tracks'} · iTunes: “${match.name}”`
                 ) : (
-                    <p>{mustPick ? 'pick the iTunes album to see missing tracks:' : 'no iTunes album found for missing tracks'}</p>
+                    <>
+                        {'no matching iTunes album. '}
+                        <Link href={songSearch} className="text-sky-500 hover:text-sky-400">search songs instead →</Link>
+                    </>
                 )}
-                {!checking && (mustPick || choosing) && (
-                    <ul className="py-1">
-                        {candidates.map(c => (
-                            <li key={c.provider_id}>
-                                <button
-                                    type="button"
-                                    data-testid="album-candidate"
-                                    onClick={() => choose(c)}
-                                    className={`block w-full text-left rounded-md px-2 py-1.5 text-sm hover:bg-gray-100 dark:hover:bg-gray-900 ${c.provider_id === match?.provider_id ? 'text-sky-500' : 'text-gray-600 dark:text-gray-300'}`}
-                                >
-                                    {`${c.name} · ${c.artist}${c.track_count ? ` · ${c.track_count} tracks` : ''}`}
-                                </button>
-                            </li>
-                        ))}
-                    </ul>
-                )}
-            </div>
-            <SongsSelector key={pick ?? ''} songs={tracks} label="Tracks" trackList source={source} />
+            </p>
+            <SongsSelector songs={tracks} label="Tracks" trackList source={source} />
         </section>
     )
 }

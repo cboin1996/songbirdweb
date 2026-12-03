@@ -13,3 +13,9 @@ export function mergeAlbumTracks(have: DownloadedSong[], missing: DownloadedSong
     return [...have, ...missing].sort((a, b) =>
         disc(a) - disc(b) || track(a) - track(b) || a.properties.trackName.localeCompare(b.properties.trackName))
 }
+
+/** What to search songs for when no iTunes album matches: edition words and a trailing year only add noise. */
+export function songSearchText(album: string, artist: string): string {
+    const bare = album.replace(/\([^()]*\)|\[[^[\]]*\]/g, ' ').replace(/\s+(19|20)\d\d\s*$/, ' ').trim()
+    return `${bare || album} ${artist}`.replace(/\s+/g, ' ').trim()
+}

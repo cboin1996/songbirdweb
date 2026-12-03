@@ -1,4 +1,4 @@
-import { mergeAlbumTracks, trackKey } from '../app/lib/album-tracks'
+import { mergeAlbumTracks, songSearchText, trackKey } from '../app/lib/album-tracks'
 import type { DownloadedSong } from '../app/lib/data'
 
 const song = (trackName: string, trackNumber: number, discNumber = 1, songId?: string) =>
@@ -20,4 +20,10 @@ test('tracks with no number go last on their disc, by name', () => {
 test('a track key is the song id, else disc, number and name', () => {
     expect(trackKey(song('One', 1, 1, 'a'))).toBe('a')
     expect(trackKey(song('One', 1, 2))).toBe('missing:2:1:One')
+})
+
+test('a song search for an album leaves out edition words and a trailing year', () => {
+    expect(songSearchText('OK Computer (Deluxe Edition) 2009', 'Radiohead')).toBe('OK Computer Radiohead')
+    expect(songSearchText('Live [Remastered]', 'Band')).toBe('Live Band')
+    expect(songSearchText('(Untitled)', 'Band')).toBe('(Untitled) Band')
 })

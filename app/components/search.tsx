@@ -37,6 +37,15 @@ export default function Search() {
 
     const [text, setText] = useState(searchParams.get('query') ?? '')
     const [mode, setMode] = useState<Mode>((searchParams.get('mode') as Mode) ?? 'song')
+    // An album page's "search songs instead" arrives with words the box hasn't seen.
+    const [seenPath, setSeenPath] = useState(pathname)
+    if (pathname !== seenPath) {
+        setSeenPath(pathname)
+        if (seenPath === routes.downloadAlbum && pathname === routes.downloadSong && !searchParams.get('lookup')) {
+            setText(searchParams.get('query') ?? '')
+            setMode('song')
+        }
+    }
     const debouncedText = useDebouncedValue(text, 300)
     const { playNow, current } = usePlayer()
 
