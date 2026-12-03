@@ -2,7 +2,7 @@
 import { useEffect, useRef } from 'react'
 import { useOnline } from '../lib/use-online'
 
-/** While offline, a strip across the top; its height is --offline-banner-h, so pop-ups start below it. */
+/** While offline, a strip across the top; its height is --offline-banner-h, so pop-ups start below it (and below the navbar). */
 export default function OfflineBanner() {
     const online = useOnline()
     const ref = useRef<HTMLDivElement>(null)

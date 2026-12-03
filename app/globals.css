@@ -6,6 +6,11 @@
   --surface: #ffffff;
 }
 
+/* Pop-ups open below the navbar (h-11), and below the offline strip that sits over it. */
+:root:has([data-app-nav]) {
+  --nav-h: 2.75rem;
+}
+
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);

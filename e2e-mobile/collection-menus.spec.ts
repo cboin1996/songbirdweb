@@ -26,6 +26,10 @@ test.describe('collection menus on a phone', () => {
 
       await menu.getByRole('button', { name: 'Open' }).click()
       await expect(modal).toBeVisible()
+      // It opens below the navbar, which stays whole.
+      const nav = (await page.locator('[data-app-nav]').boundingBox())!
+      const panel = (await modal.locator('> div').nth(1).boundingBox())!
+      expect(panel.y).toBeGreaterThanOrEqual(nav.y + nav.height - 1)
       await modal.getByTestId('collection-menu-button').tap()
       await expect(menu).toBeVisible()
       await expect(menu.getByRole('button', { name: 'Play next' })).toBeVisible()
