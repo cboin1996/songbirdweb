@@ -1017,17 +1017,17 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
         const q = [...queueRef.current]
         // Clamped because splice clamps: an index past the end would put the song
         // last in the queue but leave the shuffle order naming a slot that is not there.
-        const insertAt = Math.min(queueIndexRef.current + 1 + manualNextRef.current.length, q.length)
+        const insertAt = Math.min(queueIndexRef.current + 1, q.length)
         q.splice(insertAt, 0, song)
         queueRef.current = q
-        manualNextRef.current.push(song)
+        manualNextRef.current.unshift(song)
         setManualNextIds(new Set(manualNextRef.current.map(s => s.uuid)))
         setQueue([...q])
         // Keep shuffleOrder in sync without reseeding: shift ≥insertAt indices up,
         // splice the new index right after the current shuffle position.
         if (shuffleRef.current && shuffleOrderRef.current.length > 0) {
             const order = shuffleOrderRef.current.map(idx => idx >= insertAt ? idx + 1 : idx)
-            order.splice(shufflePosRef.current + manualNextRef.current.length, 0, insertAt)
+            order.splice(shufflePosRef.current + 1, 0, insertAt)
             shuffleOrderRef.current = order
             setShuffleOrder([...order])
         }
@@ -1067,7 +1067,6 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
         const n = next.added.length
         const what = n === 1 ? (next.added[0].properties?.trackName ?? '1 song') : `${n} songs`
         if (position === 'last') { showToast(`${what} added to the end of the queue`); return }
-        // Behind any earlier "play next" songs, so name the song it really follows.
         const after = next.queue[next.queue.indexOf(next.added[0]) - 1]?.properties?.trackName
         showToast(after ? `${what} playing after ${after}` : `${what} added to the queue`)
     }
@@ -1097,8 +1096,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
         if (index <= currentIdx) queueIndexRef.current = Math.max(-1, currentIdx - 1)
         setQueue([...q])
         // A manually queued song that leaves the queue leaves the manual list too:
-        // the count sets where the next "play next" lands, so a stale entry puts
-        // it a slot too far.
+        // the count says how many songs after the current one were queued by hand.
         if (songId && manualNextRef.current.some(s => s.uuid === songId)) {
             manualNextRef.current = manualNextRef.current.filter(s => s.uuid !== songId)
             setManualNextIds(new Set(manualNextRef.current.map(s => s.uuid)))

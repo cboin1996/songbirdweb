@@ -752,13 +752,13 @@ test.describe('player queue', () => {
             await menu.getByRole('button', { name: 'Play next' }).click()
             await expectQueue([x, a, b, z, ...albumSongs])
 
-            // Header ⋮ in the album pop-up: Play next goes after the earlier play-nexts.
+            // Header ⋮ in the album pop-up: Play next jumps ahead of the earlier play-nexts.
             await page.goto(routes.libraryAlbums)
             await albumCard.click()
             await modal.getByTestId('collection-menu-button').click()
             await menu.getByRole('button', { name: 'Play next' }).click()
             await modal.getByRole('button', { name: 'Close' }).click()
-            await expectQueue([x, a, b, ...albumSongs, z])
+            await expectQueue([x, ...albumSongs, a, b, z])
 
             // Header ⋮ in the playlist pop-up: Play last moves its songs to the end.
             await page.goto(routes.libraryPlaylists)

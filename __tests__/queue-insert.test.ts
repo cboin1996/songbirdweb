@@ -16,10 +16,10 @@ describe('queueSongs', () => {
         expect(ids(r.added)).toEqual(['x', 'y'])
     })
 
-    test('next goes after the current song and earlier play-nexts', () => {
+    test('next goes straight after the current song, ahead of earlier play-nexts', () => {
         const r = queueSongs(state({ queue: [s('a'), s('m'), s('b'), s('c')], manualNext: [s('m')] }), [s('x'), s('y')], 'next')
-        expect(ids(r.queue)).toEqual(['a', 'm', 'x', 'y', 'b', 'c'])
-        expect(ids(r.manualNext)).toEqual(['m', 'x', 'y'])
+        expect(ids(r.queue)).toEqual(['a', 'x', 'y', 'm', 'b', 'c'])
+        expect(ids(r.manualNext)).toEqual(['x', 'y', 'm'])
         expect(r.index).toBe(0)
     })
 
@@ -35,10 +35,10 @@ describe('queueSongs', () => {
         expect(r.order).toEqual([2, 3, 4, 0, 1])
     })
 
-    test('a second next with shuffle on lands behind the first in the shuffle order too', () => {
+    test('a second next with shuffle on jumps ahead of the first in the shuffle order too', () => {
         const r = queueSongs(state({ queue: [s('a'), s('m'), s('b')], manualNext: [s('m')], shuffle: true, order: [0, 1, 2] }), [s('x')], 'next')
-        expect(ids(r.queue)).toEqual(['a', 'm', 'x', 'b'])
-        expect(r.order.map(i => r.queue[i].uuid)).toEqual(['a', 'm', 'x', 'b'])
+        expect(ids(r.queue)).toEqual(['a', 'x', 'm', 'b'])
+        expect(r.order.map(i => r.queue[i].uuid)).toEqual(['a', 'x', 'm', 'b'])
     })
 
     test('a fresh shuffle order keeps the play-nexts right after the current song', () => {

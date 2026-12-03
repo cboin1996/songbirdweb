@@ -2,9 +2,8 @@
  * Play next / play last for one or many songs, as the API's bulk queue insert
  * does it, so the player and the server end up with the same queue.
  *
- * - "next": after the current song and any earlier "play next" songs, and
- *   in the shuffle order after the current
- *   position and those earlier songs.
+ * - "next": straight after the current song, ahead of any earlier "play next"
+ *   songs, and right after the current shuffle position.
  * - "last": end of the queue and end of the shuffle order.
  * - A song already queued moves; the song playing now never does; repeats drop.
  */
@@ -58,17 +57,16 @@ export function queueSongs<T extends { uuid: string }>(
             if (shuffled) order.push(queue.length - 1)
         }
     } else {
-        const insertAt = Math.min(Math.max(index, -1) + 1 + manualNext.length, queue.length)
-        const earlier = manualNext.length
+        const insertAt = Math.min(Math.max(index, -1) + 1, queue.length)
         added.forEach((song, k) => {
             const at = insertAt + k
             queue.splice(at, 0, song)
             if (shuffled) {
                 order = order.map(i => (i >= at ? i + 1 : i))
-                order.splice(shufflePos + 1 + earlier + k, 0, at)
+                order.splice(shufflePos + 1 + k, 0, at)
             }
         })
-        manualNext = [...manualNext, ...added]
+        manualNext = [...added, ...manualNext]
     }
 
     return { queue, index, manualNext, shuffle: start.shuffle, order, shufflePos, added }
