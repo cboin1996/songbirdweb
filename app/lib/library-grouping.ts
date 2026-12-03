@@ -94,16 +94,38 @@ function trackOrder(a: LibrarySong, b: LibrarySong): number {
     return ta - tb
 }
 
+export interface DiscHeading {
+    /** "Disc 2", or null for an album with one disc. */
+    disc: string | null
+    /** "6 of 12 tracks" when the tags give a larger total than we hold, else "6 tracks". */
+    count: string
+}
+
+type TrackTags = { trackNumber?: number; discNumber?: number; trackCount?: number; discCount?: number }
+
 /**
- * Each album row's number: the track, as disc-track once the album has a second
- * disc. A song with no track number gets '', which keeps its place in the column.
+ * An album pop-up's row numbers and disc headings, for songs already in disc and
+ * track order. A heading sits above the first song of each disc. A song with no
+ * track number gets '', which keeps its place in the column.
  */
-export function trackLabels(songs: { uuid: string; properties?: { trackNumber?: number; discNumber?: number } | null }[]): Map<string, string> {
-    const multiDisc = songs.some(s => (s.properties?.discNumber || 1) > 1)
-    return new Map(songs.map(s => {
-        const track = s.properties?.trackNumber
-        return [s.uuid, !track ? '' : multiDisc ? `${s.properties?.discNumber || 1}-${track}` : `${track}`]
-    }))
+export function albumSections(songs: { uuid: string; properties?: TrackTags | null }[]) {
+    const numbers = new Map<string, string>()
+    const discs = new Map<number, { first: string; held: number; total: number }>()
+    let multiDisc = false
+    for (const { uuid, properties: p } of songs) {
+        numbers.set(uuid, p?.trackNumber ? `${p.trackNumber}` : '')
+        const n = p?.discNumber || 1
+        if (n > 1 || (p?.discCount ?? 0) > 1) multiDisc = true
+        const disc = discs.get(n) ?? { first: uuid, held: 0, total: 0 }
+        disc.held++
+        disc.total = Math.max(disc.total, p?.trackCount || 0)
+        discs.set(n, disc)
+    }
+    const headings = new Map<string, DiscHeading>([...discs].map(([n, { first, held, total }]) => [first, {
+        disc: multiDisc ? `Disc ${n}` : null,
+        count: total > held ? `${held} of ${total} tracks` : `${held} track${held === 1 ? '' : 's'}`,
+    }]))
+    return { numbers, headings }
 }
 
 /**

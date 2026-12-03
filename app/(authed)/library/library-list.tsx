@@ -8,6 +8,7 @@ import { ArtImage } from '../../components/art-image'
 import { queryKeys } from "../../lib/query-keys"
 import SongPickerModal, { PickerSong } from "../../components/song-picker-modal"
 import CollectionSongRow, { COLLECTION_ROW_H } from "../../components/collection-song-row"
+import DiscHeadingRow, { DISC_HEADING_H } from "../../components/disc-heading"
 import CollectionMenu, { CollectionHeaderActions, CardMenuButton, useCardMenu, type MenuPos, type MenuItem } from "../../components/collection-menu"
 import { saveSongsOffline, reportSaveResult, uncacheSong, cacheArtworkUrls, refreshSavedArtwork } from "../../lib/offline"
 import { useOfflineSave } from "../../lib/offline-save-context"
@@ -31,7 +32,7 @@ import SearchInput from "../../components/search-input"
 import LetterRail from "./letter-rail"
 import { useIsDesktop } from "../../lib/use-is-desktop"
 import { useFilteredSongs } from "../../lib/use-filtered-songs"
-import { ALPHABET, letterKey, groupSongsByLetter, groupSongsByGenre, trackLabels, albumContext, groupAlbumsByLetter, albumMatchesKey, resolveAlbumKey, type LibraryAlbum } from "../../lib/library-grouping"
+import { ALPHABET, letterKey, groupSongsByLetter, groupSongsByGenre, albumSections, UNKNOWN_ALBUM_ID, albumContext, groupAlbumsByLetter, albumMatchesKey, resolveAlbumKey, type LibraryAlbum } from "../../lib/library-grouping"
 import { removeSongsFromLibraryCache } from "../../lib/library-cache"
 
 type ViewMode = 'songs' | 'artists' | 'albums' | 'genres' | 'playlists'
@@ -268,7 +269,11 @@ export default function LibraryList() {
     const deferredQuery = useDeferredValue(searchQuery)
     const displaySongs = useFilteredSongs(baseSongs, deferredQuery)
     const playlistStubs = useMemo(() => playlists.map(p => ({ id: p.id, name: p.name })), [playlists])
-    const albumModalTracks = useMemo(() => trackLabels(albumModal?.songs ?? []), [albumModal])
+    const albumModalSections = useMemo(() => {
+        if (!albumModal || albumModal.id === UNKNOWN_ALBUM_ID) return null
+        const { numbers, headings } = albumSections(albumModal.songs)
+        return { numbers, headings: { height: DISC_HEADING_H, byId: new Map([...headings].map(([id, h]) => [id, <DiscHeadingRow key={id} {...h} />])) } }
+    }, [albumModal])
     const albumModalSongs = useMemo(() => new Map(albumModal?.songs.map(s => [s.uuid, s]) ?? []), [albumModal])
     const libraryIdSet = useMemo(() => new Set(songs.map(s => s.uuid)), [songs])
     const handleCacheChange = useCallback((id: string, cached: boolean) => {
@@ -1198,6 +1203,7 @@ export default function LibraryList() {
                     emptyState="no songs"
                     testId="album-modal"
                     rowHeight={COLLECTION_ROW_H}
+                    headings={albumModalSections?.headings}
                     renderSong={picked => {
                         const song = albumModalSongs.get(picked.uuid)
                         if (!song) return null
@@ -1205,7 +1211,7 @@ export default function LibraryList() {
                             <CollectionSongRow
                                 song={song}
                                 source={albumContext(albumModal)}
-                                trackLabel={albumModalTracks.get(song.uuid)}
+                                trackLabel={albumModalSections?.numbers.get(song.uuid)}
                                 inLibrary={libraryIdSet.has(song.uuid)}
                                 cached={cachedIds.has(song.uuid)}
                                 online={online}

@@ -1,5 +1,5 @@
 'use client'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import Image from 'next/image'
 import { FaTimes, FaCheck, FaBars, FaMusic } from 'react-icons/fa'
@@ -41,6 +41,8 @@ interface SongPickerModalProps {
     // album and playlist pop-ups use the library's playable row).
     renderSong?(song: PickerSong): React.ReactNode
     rowHeight?: number
+    // A line above some rows (an album's disc headings), by song uuid, all of one height.
+    headings?: { height: number; byId: Map<string, React.ReactNode> }
 }
 
 const ROW_H = 52
@@ -55,6 +57,7 @@ export default function SongPickerModal({
     testId,
     renderSong,
     rowHeight = ROW_H,
+    headings,
 }: SongPickerModalProps) {
     const allIds = useMemo(() => songs.map(s => s.uuid), [songs])
     const { selected, toggle, selectAll, clearAll, setAll, startDrag, continueDrag, endDrag } = useMultiSelect(allIds)
@@ -89,7 +92,10 @@ export default function SongPickerModal({
     const order = reorderable ? reorderState : sortedSongs
     const setOrder = reorderable ? setReorderState : (() => {}) // no-op for non-reorderable
 
-    const { start, end, totalHeight, offsetTop } = useVirtualList(containerRef, order.length, rowHeight, 3, open)
+    // The list is measured in rows; headings are few, so extra overscan covers the drift they cause.
+    const headingIdx = order.flatMap((s, i) => headings?.byId.has(s.uuid) ? [i] : [])
+    const headingH = headings?.height ?? 0
+    const { start, end, totalHeight, offsetTop } = useVirtualList(containerRef, order.length, rowHeight, 3 + headingIdx.length, open)
 
     // apply initialSelected when modal opens
     useEffect(() => {
@@ -197,8 +203,8 @@ export default function SongPickerModal({
                     {order.length === 0
                         ? <p className="text-sm text-gray-400 text-center py-10">{emptyState}</p>
                         : (
-                            <div style={{ height: totalHeight }}>
-                                <div style={{ paddingTop: offsetTop }}>
+                            <div style={{ height: totalHeight + headingIdx.length * headingH }}>
+                                <div style={{ paddingTop: offsetTop + headingIdx.filter(i => i < start).length * headingH }}>
                                     {order.slice(start, end).map((song, relIdx) => {
                                         const absIdx = start + relIdx
                                         const sp = song.properties
@@ -215,8 +221,9 @@ export default function SongPickerModal({
                                         const isDisabled = missingFields !== undefined
 
                                         return (
+                                            <Fragment key={song.uuid}>
+                                            {headings?.byId.get(song.uuid)}
                                             <div
-                                                key={song.uuid}
                                                 data-picker-id={isDisabled ? undefined : song.uuid}
                                                 data-reorder-idx={absIdx}
                                                 style={{ height: rowHeight }}
@@ -276,6 +283,7 @@ export default function SongPickerModal({
                                                 </div>
                                                 </>)}
                                             </div>
+                                            </Fragment>
                                         )
                                     })}
                                 </div>

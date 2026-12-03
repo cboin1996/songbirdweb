@@ -5,7 +5,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { addSharedToLibrary, fetchLibrarySongs, saveSharedPlaylist, type ShareInfo } from '../../lib/data'
 import { queryKeys } from '../../lib/query-keys'
 import { routes } from '../../lib/routes'
-import { trackLabels } from '../../lib/library-grouping'
+import { albumSections } from '../../lib/library-grouping'
+import DiscHeadingRow, { DISC_HEADING_H } from '../../components/disc-heading'
 import { useOfflineSave } from '../../lib/offline-save-context'
 import { useOnline } from '../../lib/use-online'
 import SongPickerModal from '../../components/song-picker-modal'
@@ -43,7 +44,11 @@ export default function SignedInCollection({ token, info }: { token: string; inf
         })),
         [info.songs],
     )
-    const tracks = useMemo(() => info.kind === 'album' ? trackLabels(songs) : null, [info.kind, songs])
+    const sections = useMemo(() => {
+        if (info.kind !== 'album') return null
+        const { numbers, headings } = albumSections(songs)
+        return { numbers, headings: { height: DISC_HEADING_H, byId: new Map([...headings].map(([id, h]) => [id, <DiscHeadingRow key={id} {...h} />])) } }
+    }, [info.kind, songs])
     const byId = useMemo(() => new Map(songs.map(s => [s.uuid, s])), [songs])
     const source = useMemo(() => ({ label: info.name ?? 'Shared', href: `/share/${token}`, id: `share:${token}` }), [info.name, token])
     const missing = songs.filter(s => !libraryIds.has(s.uuid)).length
@@ -104,6 +109,7 @@ export default function SignedInCollection({ token, info }: { token: string; inf
                 emptyState={library.isPending ? 'loading…' : 'no songs'}
                 testId="share-collection-modal"
                 rowHeight={COLLECTION_ROW_H}
+                headings={library.isPending ? undefined : sections?.headings}
                 renderSong={picked => {
                     const song = byId.get(picked.uuid)
                     if (!song) return null
@@ -111,7 +117,7 @@ export default function SignedInCollection({ token, info }: { token: string; inf
                         <CollectionSongRow
                             song={song}
                             source={source}
-                            trackLabel={tracks?.get(song.uuid)}
+                            trackLabel={sections?.numbers.get(song.uuid)}
                             inLibrary={libraryIds.has(song.uuid)}
                             cached={cachedIds.has(song.uuid)}
                             online={online}

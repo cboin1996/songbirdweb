@@ -1,4 +1,4 @@
-import { albumMatchesKey, groupAlbumsByLetter, groupSongsByGenre, groupSongsByLetter, letterKey, resolveAlbumKey, trackLabels } from '../app/lib/library-grouping'
+import { albumMatchesKey, groupAlbumsByLetter, groupSongsByGenre, groupSongsByLetter, letterKey, resolveAlbumKey, albumSections } from '../app/lib/library-grouping'
 import type { LibrarySong } from '../app/lib/data'
 
 const song = (uuid: string, p: Record<string, unknown>): LibrarySong =>
@@ -6,13 +6,20 @@ const song = (uuid: string, p: Record<string, unknown>): LibrarySong =>
 
 const ids = (m: Map<string, LibrarySong[]>) => [...m.entries()].map(([k, v]) => [k, v.map(s => s.uuid)])
 
-describe('trackLabels', () => {
-  it('numbers by track on one disc, blank when untagged', () => {
-    expect([...trackLabels([song('a', { trackNumber: 2, discNumber: 1 }), song('b', {})]).values()]).toEqual(['2', ''])
+describe('albumSections', () => {
+  it('numbers by track and heads a single disc with its count only', () => {
+    const { numbers, headings } = albumSections([song('a', { trackNumber: 2, trackCount: 12 }), song('b', {})])
+    expect([...numbers.values()]).toEqual(['2', ''])
+    expect([...headings]).toEqual([['a', { disc: null, count: '2 of 12 tracks' }]])
   })
 
-  it('numbers by disc and track once there is a second disc', () => {
-    expect([...trackLabels([song('a', { trackNumber: 2 }), song('b', { trackNumber: 1, discNumber: 2 })]).values()]).toEqual(['1-2', '2-1'])
+  it('heads each disc, with no total when the tags give none or it is all held', () => {
+    const { numbers, headings } = albumSections([
+      song('a', { trackNumber: 2 }),
+      song('b', { trackNumber: 1, discNumber: 2, trackCount: 1 }),
+    ])
+    expect([...numbers.values()]).toEqual(['2', '1'])
+    expect([...headings]).toEqual([['a', { disc: 'Disc 1', count: '1 track' }], ['b', { disc: 'Disc 2', count: '1 track' }]])
   })
 })
 
