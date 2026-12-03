@@ -276,6 +276,9 @@ test.describe('download page', () => {
         const api = await apiLoginAs(DOWNLOAD_USERNAME, DOWNLOAD_PASSWORD)
         let songUuid: string | null = null
 
+        // An earlier run's download may have put Rumours on songbird; this test
+        // covers the iTunes lookup path, the matched path has its own test.
+        await page.route('**/v1/albums/match', route => route.fulfill({ json: { matches: [] } }))
         try {
             await dl.gotoAlbumSearch('rumours')
 
@@ -308,7 +311,10 @@ test.describe('download page', () => {
             }
             expect(found, 'Album track did not appear in library within 30s').toBe(true)
         } finally {
-            if (songUuid) await api.delete(`/v1/library/${songUuid}`)
+            if (songUuid) {
+                await api.delete(`/v1/library/${songUuid}`)
+                await api.delete(`/v1/download/${songUuid}`)
+            }
             await api.dispose()
         }
     })
@@ -523,6 +529,7 @@ test.describe('download page', () => {
             await route.fulfill({ json: {
                 album: { id: albumId, name: song.album.name, artist: song.album.artist, track_count: 99, in_library_count: 1, song_count: 1, provider: 'itunes' },
                 songs: [], missing: failCheck ? null : [ghost], error: failCheck,
+                match: failCheck ? null : { provider_id: '123', name: song.album.name, artist: song.album.artist, track_count: 99 },
             } })
         })
 
@@ -530,6 +537,7 @@ test.describe('download page', () => {
         const ghostRow = page.getByTestId('album-track').filter({ hasText: 'Ghost Track' })
         await expect(ghostRow.getByTestId('track-tag')).toHaveText('missing', { timeout: 10000 })
         await expect(page.getByTestId('album-count')).toHaveText('in library 1 of 99')
+        await expect(page.getByTestId('album-match')).toHaveText(`1 missing · iTunes: “${song.album.name}”`)
         await ghostRow.getByTestId('song-card').click()
         await expect(page.getByPlaceholder('paste audio url…')).toBeVisible()
 
@@ -537,5 +545,36 @@ test.describe('download page', () => {
         await page.reload()
         await expect(page.getByTestId('album-match').getByText("couldn't check iTunes")).toBeVisible({ timeout: 10000 })
         await expect(page.getByTestId('album-catalog').getByTestId('song-card').first()).toBeVisible()
+    })
+
+    test('an iTunes album with songs on songbird says so and opens the album page', async ({ page }) => {
+        const api = await apiLoginAs(DOWNLOAD_USERNAME, DOWNLOAD_PASSWORD)
+        const lib = await (await api.get(`${API_V1}/songs/library`)).json()
+        await api.dispose()
+        const song = lib.find((s: any) => s.album)
+        expect(song, 'a seed song on an album').toBeTruthy()
+        const store = { artistName: 'Band', collectionName: 'Store Album', trackCount: 12, collectionId: 4242 }
+        await page.route('**/v1/properties/itunes*', route => route.fulfill({ json: [store] }))
+        let answer: () => void = () => {}
+        const answered = new Promise<void>(resolve => { answer = resolve })
+        await page.route('**/v1/albums/match', async route => {
+            await answered
+            await route.fulfill({ json: { matches: [{ provider_id: '4242', album_id: song.album_id, song_count: 3, in_library_count: 1 }] } })
+        })
+
+        const dl = new DownloadPage(page)
+        await dl.gotoAlbumSearch('store album')
+        const card = page.getByTestId('itunes-results').getByRole('button').filter({ hasText: 'Store Album' })
+        await expect(card).toBeVisible({ timeout: 10000 })
+        // Picked before the match answers: it waits, then opens the album page.
+        await card.click()
+        await page.waitForTimeout(500)
+        expect(page.url()).not.toContain('lookup=true')
+        answer()
+        await expect(page).toHaveURL(new RegExp(`album=${song.album_id}.*itunes=4242|itunes=4242.*album=${song.album_id}`), { timeout: 10000 })
+        await expect(page.getByTestId('album-catalog')).toBeVisible()
+        await page.goBack()
+        await expect(page.getByTestId('download-search')).toHaveValue('store album')
+        await expect(card.getByTestId('album-on-songbird')).toHaveText('on songbird: 3 of 12', { timeout: 10000 })
     })
 })

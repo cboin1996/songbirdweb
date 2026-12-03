@@ -12,7 +12,7 @@ export default function Albums({ albums }: { albums: AlbumProps[] }) {
     const noActiveIndex = -1
     const [activeIndex, setActiveIndex] = useState(noActiveIndex);
     const router = useRouter()
-    const { data: matches = [] } = useQuery({
+    const { data: matches = [], isPending: matchPending } = useQuery({
         queryKey: ['album-store-match', albums.map(a => a.collectionId)],
         queryFn: () => matchStoreAlbums(albums),
         enabled: albums.length > 0,
@@ -22,7 +22,8 @@ export default function Albums({ albums }: { albums: AlbumProps[] }) {
 
     // trigger handleSongSelection() on index selection change
     async function goToSongs() {
-        if (noActiveIndex === activeIndex) {
+        // An album on songbird opens its page, so the choice waits for the match.
+        if (noActiveIndex === activeIndex || (matchPending && albums.length > 0)) {
             return
         }
         const params = new URLSearchParams(searchParams)
@@ -46,7 +47,7 @@ export default function Albums({ albums }: { albums: AlbumProps[] }) {
 
     useEffect(() => {
         goToSongs()
-    }, [activeIndex])
+    }, [activeIndex, matchPending])
 
 
 

@@ -37,13 +37,16 @@ export default function Search() {
 
     const [text, setText] = useState(searchParams.get('query') ?? '')
     const [mode, setMode] = useState<Mode>((searchParams.get('mode') as Mode) ?? 'song')
-    // An album page's "search songs instead" arrives with words the box hasn't seen.
+    // A navigation (a link, Back, Forward) brings its own words and mode. An
+    // iTunes album lookup carries an id as its query, so the box keeps the words.
     const [seenPath, setSeenPath] = useState(pathname)
     if (pathname !== seenPath) {
         setSeenPath(pathname)
-        if (seenPath === routes.downloadAlbum && pathname === routes.downloadSong && !searchParams.get('lookup')) {
-            setText(searchParams.get('query') ?? '')
-            setMode('song')
+        if (!searchParams.get('lookup')) {
+            const q = searchParams.get('query') ?? ''
+            if (q !== text.trim()) setText(q)
+            const routed = MODES.find(m => MODE_ROUTES[m] === pathname)
+            setMode(routed ?? (searchParams.get('mode') as Mode) ?? 'song')
         }
     }
     const debouncedText = useDebouncedValue(text, 300)

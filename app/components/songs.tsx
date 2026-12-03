@@ -29,6 +29,10 @@ export default function Songs({ songs: initialSongs, label = 'iTunes Matches', t
     const [errorMsg, setErrorMsg] = useState('')
     const [readySong, setReadySong] = useState<DownloadedSong | null>(null)
     const inputRef = useRef<HTMLInputElement>(null)
+    // A row's click handler can outlive a refetch (Song ignores onClick changes);
+    // a track list finds its row again by key when tapped.
+    const songsRef = useRef(songs)
+    useEffect(() => { songsRef.current = songs }, [songs])
     const { play, playNow, current, onLibraryAdd } = usePlayer()
     const queryClient = useQueryClient()
     const { data: libraryEntries = [] } = useQuery({
@@ -146,7 +150,7 @@ export default function Songs({ songs: initialSongs, label = 'iTunes Matches', t
                                         const ctx = source ?? { label: 'Downloads', href: here, id: 'downloads' }
                                         playNow(toPlayableSong(song, ctx))
                                     } else {
-                                        setActiveIndex(globalIndex)
+                                        setActiveIndex(trackList ? songsRef.current.findIndex(s => trackKey(s) === key) : globalIndex)
                                         setStatus('idle')
                                         setErrorMsg('')
                                         setReadySong(null)
