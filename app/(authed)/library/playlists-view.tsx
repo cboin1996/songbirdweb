@@ -230,33 +230,36 @@ export default function PlaylistsView({
         )
     }
 
+    // Rename sits in the row under the header, where its icons can wrap on a phone.
+    const modalRename = modalPlaylist && renaming && (
+        <form onSubmit={handleRename} data-testid="playlist-rename" className="flex flex-wrap items-center gap-1.5 w-full">
+            <input
+                autoFocus
+                value={renameValue}
+                onChange={e => setRenameValue(e.target.value)}
+                className="flex-1 min-w-0 rounded bg-gray-100 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 focus:border-sky-500 px-2 py-0.5 text-base md:text-xs outline-none"
+            />
+            <div className="order-last basis-full flex flex-wrap gap-0.5">
+                {ICON_KEYS.map(k => {
+                    const Icon = PLAYLIST_ICONS[k]
+                    return (
+                        <button key={k} type="button" onClick={() => setRenameIcon(k)}
+                            className={`p-2 -m-0.5 rounded transition-colors touch-manipulation ${renameIcon === k ? 'bg-sky-500 text-white' : 'text-gray-400 hover:text-sky-500'}`}>
+                            <Icon size={11} />
+                        </button>
+                    )
+                })}
+            </div>
+            <button type="submit" className="text-xs px-2 py-0.5 bg-sky-500 text-white rounded shrink-0">save</button>
+            <button type="button" onClick={() => setRenaming(false)} className="text-gray-400 hover:text-gray-600 p-2 -m-1 touch-manipulation">
+                <FaTimes size={10} />
+            </button>
+        </form>
+    )
+
     const modalTitleActions = modalPlaylist && (
         <>
-            {renaming ? (
-                <form onSubmit={handleRename} className="flex items-center gap-1.5">
-                    <input
-                        autoFocus
-                        value={renameValue}
-                        onChange={e => setRenameValue(e.target.value)}
-                        className="w-32 rounded bg-gray-100 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 focus:border-sky-500 px-2 py-0.5 text-base md:text-xs outline-none"
-                    />
-                    <div className="flex gap-0.5">
-                        {ICON_KEYS.map(k => {
-                            const Icon = PLAYLIST_ICONS[k]
-                            return (
-                                <button key={k} type="button" onClick={() => setRenameIcon(k)}
-                                    className={`p-2 -m-0.5 rounded transition-colors touch-manipulation ${renameIcon === k ? 'bg-sky-500 text-white' : 'text-gray-400 hover:text-sky-500'}`}>
-                                    <Icon size={11} />
-                                </button>
-                            )
-                        })}
-                    </div>
-                    <button type="submit" className="text-xs px-2 py-0.5 bg-sky-500 text-white rounded shrink-0">save</button>
-                    <button type="button" onClick={() => setRenaming(false)} className="text-gray-400 hover:text-gray-600 p-2 -m-1 touch-manipulation">
-                        <FaTimes size={10} />
-                    </button>
-                </form>
-            ) : (
+            {!renaming && (
                 <CollectionHeaderActions
                     onPlay={() => playAll(modalSongs.map(p => modalFull.get(p.uuid)).filter((x): x is PlaylistSong => !!x), modalPlaylist)}
                     onMenu={pos => setMenu({ pl: modalPlaylist, pos, songs: modalSongs.map(p => modalFull.get(p.uuid)).filter((x): x is PlaylistSong => !!x), header: true })}
@@ -349,6 +352,7 @@ export default function PlaylistsView({
                 onClose={closeModal}
                 title={modalPlaylist?.name ?? ''}
                 titleActions={modalTitleActions}
+                toolbar={modalRename || undefined}
                 songs={modalSongs}
                 selectable
                 actionLabel="Remove"

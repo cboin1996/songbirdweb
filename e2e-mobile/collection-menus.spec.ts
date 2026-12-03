@@ -1,5 +1,5 @@
 import { test, expect } from '../e2e/fixtures/test'
-import { login } from '../e2e/helpers'
+import { login, apiLogin, uniq, API_V1 } from '../e2e/helpers'
 import { routes } from '../e2e/routes'
 
 test.describe('collection menus on a phone', () => {
@@ -33,5 +33,31 @@ test.describe('collection menus on a phone', () => {
       const m = (await menu.boundingBox())!
       expect(m.x).toBeGreaterThanOrEqual(0)
       expect(m.x + m.width).toBeLessThanOrEqual(page.viewportSize()!.width)
+    })
+
+    test('playlist rename fits the phone: name, icons and save all on screen', async ({ page }) => {
+      await login(page)
+      const api = await apiLogin()
+      const name = uniq('e2e-rename')
+      const pl = await (await api.post(`${API_V1}/playlists`, { data: { name, icon: 'music' } })).json()
+      try {
+        await page.goto(routes.libraryPlaylists)
+        await page.locator('button').filter({ hasText: name }).first().click()
+        await page.getByTestId('collection-menu-button').tap()
+        await page.getByTestId('collection-menu').getByRole('button', { name: 'Rename', exact: true }).click()
+        const form = page.getByTestId('playlist-rename')
+        const width = page.viewportSize()!.width
+        for (const el of [form.locator('input'), form.getByRole('button', { name: 'save', exact: true }), form.locator('button').nth(9)]) {
+          const b = (await el.boundingBox())!
+          expect(b.x).toBeGreaterThanOrEqual(0)
+          expect(b.x + b.width).toBeLessThanOrEqual(width)
+        }
+        await form.locator('input').fill(`${name}-2`)
+        await form.getByRole('button', { name: 'save', exact: true }).tap()
+        await expect(form).toHaveCount(0)
+      } finally {
+        await api.delete(`${API_V1}/playlists/${pl.id}`)
+        await api.dispose()
+      }
     })
 })
