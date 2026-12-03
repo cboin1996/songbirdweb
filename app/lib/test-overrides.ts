@@ -9,6 +9,7 @@ export type TestOverride =
   | '__probeIntervalMs'         // how often an unreachable server is asked whether it is back
   | '__slowRequestMs'            // how long a request may go unanswered before the server is asked something small
   | '__silenceProbeMs'            // how long that small question is waited for
+  | '__silenceProbeCapMs'         // the most that small question is ever waited for
   | '__prefetchDelayMs'          // how long a song plays before the next one is fetched ahead
 
 export function readTestOverride(name: TestOverride, fallback: number): number {

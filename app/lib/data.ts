@@ -217,7 +217,7 @@ function startProbe() {
     // a request that then fails finds the server gone and starts the probe again.
     if (!navigator.onLine) { stopProbe(); return }
     try {
-      const r = await askHealth({})
+      const r = await askHealth({ signal: AbortSignal.timeout(SILENCE_PROBE_CAP_MS) })
       if (answeredByServer(r)) window.dispatchEvent(new CustomEvent(EVENTS.serverReachable))
     } catch { /* still unreachable */ }
   }, readTestOverride('__probeIntervalMs', 15000))
@@ -253,27 +253,44 @@ const DOWNLOAD_FILE_PATH = /\/v1\/download\/[^/?]+/
 // its own; if that goes unanswered too, the server is taken as unreachable now.
 // Not for song files, which are legitimately long.
 //
-// Both waits allow for a weak signal, where a working line answers slowly: a fixed 1.5s
-// each took ordinary slow answers for a dead line, and the app flipped offline and back
-// with every request. The probe's patience follows the line: three times the time the
-// health check (a tiny answer, so a measure of the line, not of payload size) recently
-// took, between a floor and a cap. A dead line is still caught within 2.5s + 8s, before
-// the browser's own timeout.
+// A weak signal answers slowly, not never, so this is built not to mistake one for the
+// other (it used to: a fixed 1.5s each way flipped the app offline and back with every
+// slow request):
+// - The health check's patience follows the line the way TCP's retransmission timer
+//   does (RFC 6298): smoothed answer time plus four times its variation, from the
+//   health check's own answers (a tiny answer, so it measures the line, not payload
+//   size), kept between a floor and a cap.
+// - It takes two health checks in a row going unanswered, not one: a single stall
+//   (a tower handoff, a lost packet resent) is not a dead line. The second is given
+//   twice the patience (RFC 6298's backoff), so a line slower than the estimate still
+//   gets to answer, and any server answer while they run calls it off.
+// A dead line is caught within 2.5s + 3s + 6s at best, 2.5s + 6s + 6s at worst.
+//
+// Only silence gets this. A request that fails outright, or a 502, still means
+// unreachable at once: the browser or the proxy said so.
 const SLOW_REQUEST_MS = 2500
 const SILENCE_PROBE_MS = 3000
-const SILENCE_PROBE_CAP_MS = 8000
+const SILENCE_PROBE_CAP_MS = 6000
 
-// Recent health-check answer time, smoothed, in ms; 0 until the first answer.
-let healthMs = 0
+// RFC 6298 estimates of the health check's answer time, in ms; 0 until the first answer.
+let srtt = 0
+let rttvar = 0
 function recordHealth(ms: number) {
-  healthMs = healthMs ? healthMs * 0.7 + ms * 0.3 : ms
+  if (!srtt) { srtt = ms; rttvar = ms / 2; return }
+  rttvar = 0.75 * rttvar + 0.25 * Math.abs(srtt - ms)
+  srtt = 0.875 * srtt + 0.125 * ms
 }
-function probePatience(): number {
+function probePatience(backoff = 1): number {
   const floor = readTestOverride('__silenceProbeMs', SILENCE_PROBE_MS)
-  return Math.min(Math.max(floor, SILENCE_PROBE_CAP_MS), Math.max(floor, healthMs * 3))
+  const cap = Math.max(floor, readTestOverride('__silenceProbeCapMs', SILENCE_PROBE_CAP_MS))
+  return Math.min(cap, Math.max(floor, srtt + 4 * rttvar) * backoff)
 }
 
-// The health check, timed: an answer from the server itself feeds the line's pace.
+// When the server last answered anything: an answer while the health checks run
+// shows the line is alive, whatever the checks say.
+let lastServerAnswerAt = 0
+
+// The health check, timed: an answer from the server itself feeds the estimates.
 async function askHealth(init: RequestInit): Promise<Response> {
   const sentAt = Date.now()
   const r = await fetch(`${API_V1}/health`, { cache: 'no-store', ...init })
@@ -281,15 +298,24 @@ async function askHealth(init: RequestInit): Promise<Response> {
   return r
 }
 
-// One probe at a time, shared: slow requests that pile up behind a dead connection ask the
-// server once between them, not once each.
-let silenceProbe: Promise<boolean> | null = null
-function probeServer(): Promise<boolean> {
-  silenceProbe ??= askHealth({ signal: AbortSignal.timeout(probePatience()) })
+function probeServer(backoff = 1): Promise<boolean> {
+  return askHealth({ signal: AbortSignal.timeout(probePatience(backoff)) })
     .then(r => answeredByServer(r))
     .catch(() => false)
-    .finally(() => { silenceProbe = null })
-  return silenceProbe
+}
+
+// Whether the line is dead: two health checks in a row unanswered. One question at a
+// time, shared: slow requests that pile up behind a dead line ask once between them.
+let silenceCheck: Promise<boolean> | null = null
+function lineIsDead(): Promise<boolean> {
+  silenceCheck ??= (async () => {
+    const startedAt = Date.now()
+    const answeredSince = () => lastServerAnswerAt >= startedAt
+    if (await probeServer() || answeredSince()) return false
+    if (await probeServer(2) || answeredSince()) return false
+    return true
+  })().finally(() => { silenceCheck = null })
+  return silenceCheck
 }
 
 function watchForSilence(url: string): () => void {
@@ -297,9 +323,9 @@ function watchForSilence(url: string): () => void {
   let settled = false
   const timer = setTimeout(async () => {
     if (isOffline()) return
-    const answered = await probeServer()
-    // The request itself was answered while the probe ran: the server is there.
-    if (answered || settled) return
+    const dead = await lineIsDead()
+    // The request itself was answered while the checks ran: the server is there.
+    if (!dead || settled) return
     markServerUnreachable()
   }, readTestOverride('__slowRequestMs', SLOW_REQUEST_MS))
   return () => { settled = true; clearTimeout(timer) }
@@ -325,7 +351,10 @@ async function sendRequest(args: { url: string; method: string; signal?: AbortSi
     markServerUnreachable();
     throw new FetchError(`server unavailable: ${args.method} ${args.url}`, 0);
   }
-  if (typeof window !== 'undefined' && answeredByServer(response, args.url)) window.dispatchEvent(new CustomEvent(EVENTS.serverReachable))
+  if (typeof window !== 'undefined' && answeredByServer(response, args.url)) {
+    lastServerAnswerAt = Date.now()
+    window.dispatchEvent(new CustomEvent(EVENTS.serverReachable))
+  }
   return response;
 }
 

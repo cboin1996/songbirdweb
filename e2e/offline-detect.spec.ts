@@ -40,7 +40,9 @@ test.describe('offline is shown quickly', () => {
         // Held open and never answered: the connection died without being closed.
         await context.route('**/v1/**', () => new Promise(() => {}))
         await askTheServerSomething(page)
-        await expect(page.getByTestId('offline-banner')).toBeVisible({ timeout: 10000 })
-        expect(Date.now() - started).toBeLessThan(8000)
+        // 2.5s for the request, then two unanswered health checks (3s, then 6s): a weak but
+        // working line must not read as dead, so a dead one takes about 11.5s to call.
+        await expect(page.getByTestId('offline-banner')).toBeVisible({ timeout: 15000 })
+        expect(Date.now() - started).toBeLessThan(14000)
     })
 })
