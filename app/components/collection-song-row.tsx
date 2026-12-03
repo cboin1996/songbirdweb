@@ -28,10 +28,12 @@ export type CollectionSource = PlayContext
  * offline, a song not saved on this device is dimmed and says so.
  */
 export default function CollectionSongRow({
-    song, source, inLibrary, cached, online, playlists, onPlaylistAdd, onCacheChange, onRemove,
+    song, source, trackLabel, inLibrary, cached, online, playlists, onPlaylistAdd, onCacheChange, onRemove,
 }: {
     song: CollectionSong
     source: CollectionSource
+    /** The track number, in an album pop-up. */
+    trackLabel?: string
     inLibrary: boolean
     cached: boolean
     online: boolean
@@ -70,6 +72,7 @@ export default function CollectionSongRow({
             onRemove={onRemove}
             compact
             queueStyle
+            rank={trackLabel}
             isPrivate={!!song.owner_id || !!song.parent_song_id}
             playlists={playlists}
             onPlaylistAdd={onPlaylistAdd}

@@ -95,6 +95,18 @@ function trackOrder(a: LibrarySong, b: LibrarySong): number {
 }
 
 /**
+ * Each album row's number: the track, as disc-track once the album has a second
+ * disc. A song with no track number gets '', which keeps its place in the column.
+ */
+export function trackLabels(songs: { uuid: string; properties?: { trackNumber?: number; discNumber?: number } | null }[]): Map<string, string> {
+    const multiDisc = songs.some(s => (s.properties?.discNumber || 1) > 1)
+    return new Map(songs.map(s => {
+        const track = s.properties?.trackNumber
+        return [s.uuid, !track ? '' : multiDisc ? `${s.properties?.discNumber || 1}-${track}` : `${track}`]
+    }))
+}
+
+/**
  * Albums by name under their first letter; tracks in disc and track order.
  * Songs group by the server's album_id. A song with album_id null has no album
  * name and joins the one "Unknown album". A list stored on the device before

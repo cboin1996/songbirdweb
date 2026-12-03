@@ -31,7 +31,7 @@ import SearchInput from "../../components/search-input"
 import LetterRail from "./letter-rail"
 import { useIsDesktop } from "../../lib/use-is-desktop"
 import { useFilteredSongs } from "../../lib/use-filtered-songs"
-import { ALPHABET, letterKey, groupSongsByLetter, groupSongsByGenre, albumContext, groupAlbumsByLetter, albumMatchesKey, resolveAlbumKey, type LibraryAlbum } from "../../lib/library-grouping"
+import { ALPHABET, letterKey, groupSongsByLetter, groupSongsByGenre, trackLabels, albumContext, groupAlbumsByLetter, albumMatchesKey, resolveAlbumKey, type LibraryAlbum } from "../../lib/library-grouping"
 import { removeSongsFromLibraryCache } from "../../lib/library-cache"
 
 type ViewMode = 'songs' | 'artists' | 'albums' | 'genres' | 'playlists'
@@ -268,6 +268,7 @@ export default function LibraryList() {
     const deferredQuery = useDeferredValue(searchQuery)
     const displaySongs = useFilteredSongs(baseSongs, deferredQuery)
     const playlistStubs = useMemo(() => playlists.map(p => ({ id: p.id, name: p.name })), [playlists])
+    const albumModalTracks = useMemo(() => trackLabels(albumModal?.songs ?? []), [albumModal])
     const albumModalSongs = useMemo(() => new Map(albumModal?.songs.map(s => [s.uuid, s]) ?? []), [albumModal])
     const libraryIdSet = useMemo(() => new Set(songs.map(s => s.uuid)), [songs])
     const handleCacheChange = useCallback((id: string, cached: boolean) => {
@@ -1204,6 +1205,7 @@ export default function LibraryList() {
                             <CollectionSongRow
                                 song={song}
                                 source={albumContext(albumModal)}
+                                trackLabel={albumModalTracks.get(song.uuid)}
                                 inLibrary={libraryIdSet.has(song.uuid)}
                                 cached={cachedIds.has(song.uuid)}
                                 online={online}

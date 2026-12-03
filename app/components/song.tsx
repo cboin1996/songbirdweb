@@ -30,7 +30,8 @@ function SongInner({ song, selected, onClick, inLibrary: initialInLibrary, cache
     onRemove?: () => void,
     onCacheChange?: (songId: string, cached: boolean) => void,
     compact?: boolean,
-    rank?: number,
+    // A list position or track number shown left of the art.
+    rank?: number | string,
     isPrivate?: boolean,
     playlists?: { id: string; name: string }[],
     onPlaylistAdd?: () => void,
@@ -419,7 +420,7 @@ function SongInner({ song, selected, onClick, inLibrary: initialInLibrary, cache
                 >
                     {checkboxOverlay}
                     {rank !== undefined && (
-                        <span className="text-gray-400 tabular-nums w-5 text-right shrink-0 text-sm">{rank}</span>
+                        <span data-testid="song-rank" className={`text-gray-400 tabular-nums text-right shrink-0 ${queueStyle ? 'w-7 text-xs' : 'w-5 text-sm'} ${selectMode ? 'ml-7' : ''}`}>{rank}</span>
                     )}
                     <div className={`shrink-0 transition-all ${selectMode ? 'ml-7' : ''}`}>
                         {artSrc(200) ? (

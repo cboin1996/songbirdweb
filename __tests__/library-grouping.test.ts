@@ -1,10 +1,20 @@
-import { albumMatchesKey, groupAlbumsByLetter, groupSongsByGenre, groupSongsByLetter, letterKey, resolveAlbumKey } from '../app/lib/library-grouping'
+import { albumMatchesKey, groupAlbumsByLetter, groupSongsByGenre, groupSongsByLetter, letterKey, resolveAlbumKey, trackLabels } from '../app/lib/library-grouping'
 import type { LibrarySong } from '../app/lib/data'
 
 const song = (uuid: string, p: Record<string, unknown>): LibrarySong =>
   ({ uuid, properties: { trackName: '', artistName: '', collectionName: '', ...p } } as unknown as LibrarySong)
 
 const ids = (m: Map<string, LibrarySong[]>) => [...m.entries()].map(([k, v]) => [k, v.map(s => s.uuid)])
+
+describe('trackLabels', () => {
+  it('numbers by track on one disc, blank when untagged', () => {
+    expect([...trackLabels([song('a', { trackNumber: 2, discNumber: 1 }), song('b', {})]).values()]).toEqual(['2', ''])
+  })
+
+  it('numbers by disc and track once there is a second disc', () => {
+    expect([...trackLabels([song('a', { trackNumber: 2 }), song('b', { trackNumber: 1, discNumber: 2 })]).values()]).toEqual(['1-2', '2-1'])
+  })
+})
 
 describe('letterKey', () => {
   it('uppercases the first letter and files the rest under #', () => {

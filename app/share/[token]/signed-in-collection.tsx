@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { addSharedToLibrary, fetchLibrarySongs, saveSharedPlaylist, type ShareInfo } from '../../lib/data'
 import { queryKeys } from '../../lib/query-keys'
 import { routes } from '../../lib/routes'
+import { trackLabels } from '../../lib/library-grouping'
 import { useOfflineSave } from '../../lib/offline-save-context'
 import { useOnline } from '../../lib/use-online'
 import SongPickerModal from '../../components/song-picker-modal'
@@ -42,6 +43,7 @@ export default function SignedInCollection({ token, info }: { token: string; inf
         })),
         [info.songs],
     )
+    const tracks = useMemo(() => info.kind === 'album' ? trackLabels(songs) : null, [info.kind, songs])
     const byId = useMemo(() => new Map(songs.map(s => [s.uuid, s])), [songs])
     const source = useMemo(() => ({ label: info.name ?? 'Shared', href: `/share/${token}`, id: `share:${token}` }), [info.name, token])
     const missing = songs.filter(s => !libraryIds.has(s.uuid)).length
@@ -109,6 +111,7 @@ export default function SignedInCollection({ token, info }: { token: string; inf
                         <CollectionSongRow
                             song={song}
                             source={source}
+                            trackLabel={tracks?.get(song.uuid)}
                             inLibrary={libraryIds.has(song.uuid)}
                             cached={cachedIds.has(song.uuid)}
                             online={online}
