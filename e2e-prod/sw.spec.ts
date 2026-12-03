@@ -128,6 +128,42 @@ test.describe('Service Worker Lifecycle', () => {
     await page.context().setOffline(false)
   })
 
+  // A weak signal: the network takes far longer than a person waits to answer a page.
+  test('a stored page is shown when the network is slow to answer it, and a page never stored still waits for it', async ({ page, context }) => {
+    await login(page)
+    await page.goto('/library')
+    await page.evaluate(() => navigator.serviceWorker.ready)
+    await page.reload()
+    await expect.poll(() => page.evaluate(async () => {
+      for (const key of await caches.keys()) {
+        if (await (await caches.open(key)).match('/library')) return true
+      }
+      return false
+    }), { timeout: 10000 }).toBe(true)
+
+    // Page loads only (the worker asks for them itself, so not typed as documents); the API,
+    // the app's files and the router's page data (?_rsc) answer as usual.
+    let slowMs = 20000
+    await context.route(url => (url.pathname === '/library' || url.pathname === '/info') && !url.searchParams.has('_rsc'), async route => {
+      if (route.request().headers()['rsc']) return route.continue()
+      await new Promise(r => setTimeout(r, slowMs))
+      await route.continue().catch(() => {})
+    })
+
+    const started = Date.now()
+    await page.goto('/library', { waitUntil: 'domcontentloaded', timeout: 15000 })
+    await expect(page.locator('nav').first()).toBeVisible({ timeout: 10000 })
+    expect(Date.now() - started).toBeLessThan(8000)
+    await expect(page.getByText(/songs saved for offline will still play/i)).toHaveCount(0)
+
+    // Never stored: the network's own answer, however late, not the offline page.
+    slowMs = 5000
+    await page.goto('/info', { waitUntil: 'domcontentloaded', timeout: 20000 })
+    await expect(page).toHaveURL(/\/info$/)
+    await expect(page.getByText(/songs saved for offline will still play/i)).toHaveCount(0)
+    await context.unrouteAll({ behavior: 'ignoreErrors' })
+  })
+
   test('static /_next/static/* chunks served from cache on reload', async ({ page }) => {
     // First load to populate cache
     await page.goto('/')

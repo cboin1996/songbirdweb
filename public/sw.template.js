@@ -87,6 +87,8 @@ async function matchArtworkAnyVersion(request) {
 const API_CACHE = 'songbird-api-v2'
 const CACHED_API_PATHS = ['/v1/player/state', '/v1/songs/library', '/v1/library']
 const SHELL_PAGES = ['/offline', '/', '/library']
+// How long a page navigation waits for the network before a stored copy is shown.
+const NAV_PATIENCE_MS = 3000
 
 // Every library tab is the one /library page; the tab lives in the query
 // (?view=albums). Offline, a tab address with no stored copy of its own is
@@ -239,25 +241,31 @@ self.addEventListener('fetch', event => {
         return
     }
 
-    // Page navigations: network first, cache only on 200, fall back to cache/offline only when network is unreachable
+    // Page navigations: network first, cache only on 200. On a weak signal the network can
+    // take many seconds to answer, or never answer at all; the app stood blank all that
+    // time. So a page this device has stored is shown if the network has not answered
+    // within NAV_PATIENCE_MS, and the network's answer, when it comes, is stored for next
+    // time. A page with no stored copy still waits for the network; one that fails falls
+    // back to the stored copy or the offline page.
     if (event.request.mode === 'navigate') {
+        let storing = Promise.resolve()
+        const network = fetch(event.request).then(r => {
+            if (storable(r)) {
+                // Copied now, before the page starts reading the answer: a copy
+                // made after the open below finds the body already in use, throws,
+                // and nothing is stored.
+                const copy = r.clone()
+                storing = caches.open(SHELL_CACHE).then(cache => cache.put(event.request, copy)).catch(() => {})
+            }
+            return r
+        })
+        const stored = () => caches.match(event.request).then(c => c ?? libraryShellFor(event.request))
+        const late = new Promise(resolve => setTimeout(resolve, NAV_PATIENCE_MS)).then(stored)
+        // Kept alive until the network's answer is stored, even after a stored copy was shown.
+        event.waitUntil(network.then(() => storing, () => {}))
         event.respondWith(
-            fetch(event.request)
-                .then(r => {
-                    if (storable(r)) {
-                        // Copied now, before the page starts reading the answer: a copy
-                        // made after the open below finds the body already in use, throws,
-                        // and nothing is stored.
-                        const copy = r.clone()
-                        caches.open(SHELL_CACHE).then(cache => cache.put(event.request, copy)).catch(() => {})
-                    }
-                    return r
-                })
-                .catch(() =>
-                    caches.match(event.request)
-                        .then(c => c ?? libraryShellFor(event.request))
-                        .then(c => c ?? caches.match('/offline'))
-                )
+            Promise.race([network, late.then(c => c ?? network)])
+                .catch(() => stored().then(c => c ?? caches.match('/offline')))
         )
         return
     }
