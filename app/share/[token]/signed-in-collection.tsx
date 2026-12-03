@@ -1,5 +1,5 @@
 'use client'
-import { useMemo, useState } from 'react'
+import { useMemo, useState, useSyncExternalStore } from 'react'
 import { useRouter } from 'next/navigation'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { addSharedToLibrary, fetchLibrarySongs, saveSharedPlaylist, type ShareInfo } from '../../lib/data'
@@ -15,6 +15,8 @@ import CollectionMenu, { CollectionHeaderActions, type MenuPos } from '../../com
 import { usePlayerActions } from '../../components/player'
 import { useStartSong } from '../../components/use-start-song'
 import { useToast } from '../../components/toast'
+
+const noSubscribe = () => () => {}
 
 const added = (n: number) => n === 0 ? 'already in your library' : n === 1 ? 'added 1 song to your library' : `added ${n} songs to your library`
 
@@ -32,13 +34,16 @@ export default function SignedInCollection({ token, info }: { token: string; inf
     const { play } = usePlayerActions()
     const startSong = useStartSong()
     const [menu, setMenu] = useState<MenuPos | null>(null)
+    // The pop-up needs the document, which the server render doesn't have. It
+    // mounts only in the browser, so its list measures itself on first mount.
+    const inBrowser = useSyncExternalStore(noSubscribe, () => true, () => false)
 
     const library = useQuery({ queryKey: queryKeys.librarySongs, queryFn: fetchLibrarySongs })
     const libraryIds = useMemo(() => new Set((library.data ?? []).map(s => s.uuid)), [library.data])
 
     const songs: CollectionSong[] = useMemo(
         () => (info.songs ?? []).filter(s => s.properties).map(s => ({
-            uuid: s.song_id, properties: s.properties, artwork_updated_at: s.artwork_updated_at,
+            uuid: s.song_id, properties: s.properties, artwork_cached: s.artwork_cached, artwork_updated_at: s.artwork_updated_at,
         })),
         [info.songs],
     )
@@ -73,56 +78,58 @@ export default function SignedInCollection({ token, info }: { token: string; inf
     function playAll() {
         const first = startSong(songs)
         if (!first?.properties) return
-        const queue = songs.map(s => ({ uuid: s.uuid, properties: s.properties!, artwork_updated_at: s.artwork_updated_at, source }))
-        play({ uuid: first.uuid, properties: first.properties, artwork_updated_at: first.artwork_updated_at, source }, queue, source)
+        const queue = songs.map(s => ({ uuid: s.uuid, properties: s.properties!, artwork_cached: s.artwork_cached, artwork_updated_at: s.artwork_updated_at, source }))
+        play({ uuid: first.uuid, properties: first.properties, artwork_cached: first.artwork_cached, artwork_updated_at: first.artwork_updated_at, source }, queue, source)
     }
 
     const buttonClass = 'shrink-0 px-3 py-1 rounded-full text-xs border border-gray-200 dark:border-gray-700 hover:border-sky-500 hover:text-sky-500 disabled:opacity-40'
     return (
         <>
-            <SongPickerModal
-                open
-                onClose={() => router.push(routes.library)}
-                title={info.name ?? ''}
-                titleActions={<CollectionHeaderActions onPlay={playAll} onMenu={setMenu} />}
-                toolbar={((library.isSuccess && missing > 0) || info.kind === 'playlist') && (
-                    <>
-                        {library.isSuccess && missing > 0 && (
-                            <button type="button" data-testid="share-add-to-library" className={buttonClass}
-                                disabled={addAll.isPending} onClick={() => addAll.mutate()}>
-                                {info.kind === 'album' ? 'Add album to library' : 'Add all to library'}
-                            </button>
-                        )}
-                        {info.kind === 'playlist' && (
-                            <button type="button" data-testid="share-save-playlist" className={buttonClass}
-                                disabled={savePlaylist.isPending} onClick={() => savePlaylist.mutate()}>
-                                Save as my playlist
-                            </button>
-                        )}
-                    </>
-                )}
-                // Rows wait for the library, so none claims to be missing from it too early.
-                songs={library.isPending ? [] : songs}
-                emptyState={library.isPending ? 'loading…' : 'no songs'}
-                testId="share-collection-modal"
-                rowHeight={COLLECTION_ROW_H}
-                headings={library.isPending ? undefined : sections?.headings}
-                renderSong={picked => {
-                    const song = byId.get(picked.uuid)
-                    if (!song) return null
-                    return (
-                        <CollectionSongRow
-                            song={song}
-                            source={source}
-                            trackLabel={sections?.numbers.get(song.uuid)}
-                            inLibrary={libraryIds.has(song.uuid)}
-                            cached={cachedIds.has(song.uuid)}
-                            online={online}
-                            onRemove={refreshLibrary}
-                        />
-                    )
-                }}
-            />
+            {inBrowser && (
+                <SongPickerModal
+                    open
+                    onClose={() => router.push(routes.library)}
+                    title={info.name ?? ''}
+                    titleActions={<CollectionHeaderActions onPlay={playAll} onMenu={setMenu} />}
+                    toolbar={((library.isSuccess && missing > 0) || info.kind === 'playlist') && (
+                        <>
+                            {library.isSuccess && missing > 0 && (
+                                <button type="button" data-testid="share-add-to-library" className={buttonClass}
+                                    disabled={addAll.isPending} onClick={() => addAll.mutate()}>
+                                    {info.kind === 'album' ? 'Add album to library' : 'Add all to library'}
+                                </button>
+                            )}
+                            {info.kind === 'playlist' && (
+                                <button type="button" data-testid="share-save-playlist" className={buttonClass}
+                                    disabled={savePlaylist.isPending || savePlaylist.isSuccess} onClick={() => savePlaylist.mutate()}>
+                                    {savePlaylist.isPending ? 'saving…' : savePlaylist.isSuccess ? 'saved to your playlists' : 'Save as my playlist'}
+                                </button>
+                            )}
+                        </>
+                    )}
+                    // Rows wait for the library, so none claims to be missing from it too early.
+                    songs={library.isPending ? [] : songs}
+                    emptyState={library.isPending ? 'loading…' : 'no songs'}
+                    testId="share-collection-modal"
+                    rowHeight={COLLECTION_ROW_H}
+                    headings={library.isPending ? undefined : sections?.headings}
+                    renderSong={picked => {
+                        const song = byId.get(picked.uuid)
+                        if (!song) return null
+                        return (
+                            <CollectionSongRow
+                                song={song}
+                                source={source}
+                                trackLabel={sections?.numbers.get(song.uuid)}
+                                inLibrary={libraryIds.has(song.uuid)}
+                                cached={cachedIds.has(song.uuid)}
+                                online={online}
+                                onRemove={refreshLibrary}
+                            />
+                        )
+                    }}
+                />
+            )}
             {menu && (
                 <CollectionMenu pos={menu} onClose={() => setMenu(null)} songs={songs} source={source} />
             )}

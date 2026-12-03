@@ -197,6 +197,7 @@ test.describe('collection share links', () => {
 
                 await modal.getByTestId('share-save-playlist').click()
                 await expect(page.getByText(`saved as "${name}"`)).toBeVisible({ timeout: 10000 })
+                await expect(modal.getByTestId('share-save-playlist')).toBeDisabled()
                 const mine = (await (await visitor.get(`${API_V1}/playlists`)).json()).find((p: any) => p.name === name)
                 expect(mine).toBeTruthy()
                 const order = (await (await visitor.get(`${API_V1}/playlists/${mine.id}/songs`)).json()).map((s: any) => s.uuid)

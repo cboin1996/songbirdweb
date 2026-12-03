@@ -1095,6 +1095,7 @@ export interface SharedSong {
   song_id: string
   properties: Properties | null
   artwork_updated_at?: number | null
+  artwork_cached?: boolean
 }
 
 /** A song link (kind "song": song_id, properties) or an album / playlist link (name, songs). */
@@ -1105,6 +1106,7 @@ export interface ShareInfo {
   song_id: string | null
   properties: Properties | null
   artwork_updated_at?: number | null
+  artwork_cached?: boolean
   name?: string | null
   artist?: string | null
   songs?: SharedSong[] | null
@@ -1126,9 +1128,9 @@ export async function saveSharedPlaylist(token: string): Promise<{ id: string; n
 
 export type ShareCollectionKind = 'album' | 'playlist'
 
-/** A 1-day link to an album (anyone who can see it) or a playlist (its owner). */
+/** A 1-day link to an album (anyone who can see it) or a playlist (its owner). 409: no public songs. */
 export async function createCollectionShareToken(kind: ShareCollectionKind, id: string): Promise<ShareToken> {
-  const result = await fetchData<ShareToken>({ url: `${API_V1}/share/${kind}s/${encodeURIComponent(id)}`, method: 'POST' })
+  const result = await fetchData<ShareToken>({ url: `${API_V1}/share/${kind}s/${encodeURIComponent(id)}`, method: 'POST', silentStatuses: [409] })
   if (!result) throw new FetchError('failed to create share token')
   return result
 }

@@ -10,10 +10,14 @@ export default function ShareActions({
     songId,
     properties,
     downloadUrl,
+    artworkCached,
+    artworkUpdatedAt,
 }: {
     songId: string
     properties: Properties
     downloadUrl: string
+    artworkCached?: boolean
+    artworkUpdatedAt?: number | null
 }) {
     const { play, pause, current, isPlaying } = usePlayer()
     const queryClient = useQueryClient()
@@ -35,7 +39,7 @@ export default function ShareActions({
 
     function handlePlay() {
         if (playing) pause()
-        else play({ uuid: songId, properties })
+        else play({ uuid: songId, properties, artwork_cached: artworkCached, artwork_updated_at: artworkUpdatedAt })
     }
 
     return (

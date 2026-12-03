@@ -71,7 +71,7 @@ export default async function SharePage({ params, searchParams }: {
                     // PlayerProvider scoped here only (not in root layout) so anon
                     // visitors don't trigger authenticated background fetches.
                     <PlayerProvider>
-                        <ShareActions songId={info.song_id} properties={p} downloadUrl={downloadUrl} />
+                        <ShareActions songId={info.song_id} properties={p} downloadUrl={downloadUrl} artworkCached={info.artwork_cached} artworkUpdatedAt={info.artwork_updated_at} />
                     </PlayerProvider>
                 ) : (
                     <a

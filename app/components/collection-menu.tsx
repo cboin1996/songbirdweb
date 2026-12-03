@@ -3,7 +3,7 @@ import { LONG_PRESS_MS } from '../lib/long-press'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { PlayableSong } from '../lib/data'
-import { createCollectionShareToken, removeServerOfflineSong, type ShareCollectionKind } from '../lib/data'
+import { FetchError, createCollectionShareToken, removeServerOfflineSong, type ShareCollectionKind } from '../lib/data'
 import { copyText, shareUrl } from '../lib/clipboard'
 import { uncacheSong } from '../lib/offline'
 import { useOfflineSave } from '../lib/offline-save-context'
@@ -165,8 +165,8 @@ function useCollectionItems(
             const { token } = await createCollectionShareToken(target.kind, target.id)
             await copyText(shareUrl(token))
             showToast('share link copied')
-        } catch {
-            showToast('could not create a share link', true)
+        } catch (e) {
+            showToast(e instanceof FetchError && e.status === 409 ? 'no public songs to share' : 'could not create a share link', true)
         }
     }
 }
