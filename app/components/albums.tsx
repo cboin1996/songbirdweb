@@ -42,7 +42,7 @@ export default function Albums({ albums }: { albums: AlbumProps[] }) {
                     )
                     ) :
                     (
-                        <p>no albums found.</p>
+                        <p className="text-gray-400 text-sm">no iTunes matches</p>
                     )
                 }
             </div>

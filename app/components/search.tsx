@@ -190,7 +190,7 @@ export default function Search() {
             </form>
             {showResults && (internalResults.length > 0 ? (
                 <div data-testid="instant-results" className="px-2 pb-3">
-                    <p className="text-gray-400 text-sm pb-2">{"In Songbird's Library"}</p>
+                    <p className="text-gray-400 text-sm pb-2">{"On Songbird"}</p>
                     <div className={isDesktop ? "grid grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-6" : "flex flex-col"}>
                         {internalResults.map(song => (
                             <Song
@@ -214,21 +214,22 @@ export default function Search() {
                             onClick={searchItunes}
                             className="text-xs text-sky-500 hover:text-sky-400 px-1 pt-2 text-left"
                         >
-                            {`also search iTunes for "${text.trim()}" →`}
+                            {`search iTunes for "${text.trim()}" →`}
                         </button>
                     )}
                 </div>
             ) : !itunesVisible && debounceSettled && !indexFetching ? (
-                <p className="text-gray-400 text-sm px-2 py-3">
-                    {"no matches in library · "}
+                <div className="px-2 pb-3">
+                    <p className="text-gray-400 text-sm pb-2">{"On Songbird"}</p>
+                    <p className="text-gray-400 text-sm pb-2">no songs on songbird yet</p>
                     <button
                         type="button"
                         onClick={searchItunes}
-                        className="text-sky-500 hover:text-sky-400"
+                        className="text-xs text-sky-500 hover:text-sky-400 px-1 pt-2 text-left block"
                     >
                         {`search iTunes for "${text.trim()}" →`}
                     </button>
-                </p>
+                </div>
             ) : null)}
             {showAlbums && (
                 <div data-testid="album-results" className="px-2 pb-3">

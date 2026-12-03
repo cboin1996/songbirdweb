@@ -39,7 +39,7 @@ export default function Page() {
 
     return (
         <main data-testid="itunes-results">
-            <SongsSelector key={`${lookup}:${query}`} songs={songs} />
+            <SongsSelector key={`${lookup}:${query}`} songs={songs} label="iTunes" />
             {/* An album's track lookup already asks for every track. */}
             {!lookup && canShowMoreItunes(songs.length, limit, ITUNES_MAX) && (
                 <div className="px-2 pb-3"><ShowMore loading={isFetching} onClick={showMore} /></div>
