@@ -1,6 +1,11 @@
 import { useMemo } from 'react'
 
-export function filterSongs<T extends { properties?: { trackName: string; artistName: string } | null }>(
+interface Searchable {
+    properties?: { trackName: string; artistName: string; collectionName?: string } | null
+    album?: { name: string } | null
+}
+
+export function filterSongs<T extends Searchable>(
     songs: T[],
     query: string,
 ): T[] {
@@ -9,11 +14,13 @@ export function filterSongs<T extends { properties?: { trackName: string; artist
     return songs.filter(s => {
         const p = s.properties
         if (!p) return false
-        return p.trackName.toLowerCase().includes(q) || p.artistName.toLowerCase().includes(q)
+        // The server's album name is the one the albums tab shows; the tag stands in without it.
+        const album = s.album?.name ?? p.collectionName ?? ''
+        return [p.trackName, p.artistName, album].some(field => field.toLowerCase().includes(q))
     })
 }
 
-export function useFilteredSongs<T extends { properties?: { trackName: string; artistName: string } | null }>(
+export function useFilteredSongs<T extends Searchable>(
     songs: T[],
     query: string,
 ): T[] {
