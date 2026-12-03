@@ -2,7 +2,7 @@
 import { useMemo, useState, useSyncExternalStore } from 'react'
 import { useRouter } from 'next/navigation'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { addSharedToLibrary, fetchLibrarySongs, saveSharedPlaylist, type ShareInfo } from '../../lib/data'
+import { addSharedToLibrary, addToLibrary, fetchLibrarySongs, saveSharedPlaylist, type ShareInfo } from '../../lib/data'
 import { queryKeys } from '../../lib/query-keys'
 import { routes } from '../../lib/routes'
 import { albumSections } from '../../lib/library-grouping'
@@ -21,17 +21,17 @@ const noSubscribe = () => () => {}
 const added = (n: number) => n === 0 ? 'already in your library' : n === 1 ? 'added 1 song to your library' : `added ${n} songs to your library`
 
 /**
- * A shared album or playlist for a signed-in visitor: the library's pop-up,
- * rows, header play and ⋮ menu. Editing shows only on songs in their library.
+ * A shared song, album or playlist for a signed-in visitor: the library's
+ * pop-up, rows, header play and ⋮ menu. Closing it goes to the library. Editing shows only on songs in their library.
  * Adds: the link's songs to the library, and for a playlist a copy of it.
  */
-export default function SignedInCollection({ token, info }: { token: string; info: ShareInfo }) {
+export default function SignedInShare({ token, info }: { token: string; info: ShareInfo }) {
     const router = useRouter()
     const queryClient = useQueryClient()
     const { showToast } = useToast()
     const online = useOnline()
     const { cachedIds } = useOfflineSave()
-    const { play } = usePlayerActions()
+    const { play, playNow } = usePlayerActions()
     const startSong = useStartSong()
     const [menu, setMenu] = useState<MenuPos | null>(null)
     // The pop-up needs the document, which the server render doesn't have. It
@@ -41,11 +41,14 @@ export default function SignedInCollection({ token, info }: { token: string; inf
     const library = useQuery({ queryKey: queryKeys.librarySongs, queryFn: fetchLibrarySongs })
     const libraryIds = useMemo(() => new Set((library.data ?? []).map(s => s.uuid)), [library.data])
 
+    // A song link's song; null for an album or playlist.
+    const songId = info.song_id
+    const title = (songId ? info.properties?.trackName : info.name) ?? ''
     const songs: CollectionSong[] = useMemo(
-        () => (info.songs ?? []).filter(s => s.properties).map(s => ({
+        () => (info.song_id ? [{ ...info, song_id: info.song_id }] : info.songs ?? []).filter(s => s.properties).map(s => ({
             uuid: s.song_id, properties: s.properties, artwork_cached: s.artwork_cached, artwork_updated_at: s.artwork_updated_at,
         })),
-        [info.songs],
+        [info],
     )
     const sections = useMemo(() => {
         if (info.kind !== 'album') return null
@@ -53,7 +56,7 @@ export default function SignedInCollection({ token, info }: { token: string; inf
         return { numbers, headings: { height: DISC_HEADING_H, byId: new Map([...headings].map(([id, h]) => [id, <DiscHeadingRow key={id} {...h} />])) } }
     }, [info.kind, songs])
     const byId = useMemo(() => new Map(songs.map(s => [s.uuid, s])), [songs])
-    const source = useMemo(() => ({ label: info.name ?? 'Shared', href: `/share/${token}`, id: `share:${token}` }), [info.name, token])
+    const source = useMemo(() => ({ label: title || 'Shared', href: `/share/${token}`, id: `share:${token}` }), [title, token])
     const missing = songs.filter(s => !libraryIds.has(s.uuid)).length
 
     const refreshLibrary = () => {
@@ -61,7 +64,7 @@ export default function SignedInCollection({ token, info }: { token: string; inf
         void queryClient.invalidateQueries({ queryKey: queryKeys.librarySongs })
     }
     const addAll = useMutation({
-        mutationFn: () => addSharedToLibrary(token),
+        mutationFn: () => songId ? addToLibrary(songId).then(() => 1) : addSharedToLibrary(token),
         onSuccess: n => { showToast(added(n)); refreshLibrary() },
         onError: () => showToast('could not add to your library', true),
     })
@@ -76,6 +79,12 @@ export default function SignedInCollection({ token, info }: { token: string; inf
     })
 
     function playAll() {
+        // One shared song joins the queue as a tapped row does; a collection replaces it.
+        if (songId) {
+            const [s] = songs
+            if (s?.properties) playNow({ uuid: s.uuid, properties: s.properties, artwork_cached: s.artwork_cached, artwork_updated_at: s.artwork_updated_at, source })
+            return
+        }
         const first = startSong(songs)
         if (!first?.properties) return
         const queue = songs.map(s => ({ uuid: s.uuid, properties: s.properties!, artwork_cached: s.artwork_cached, artwork_updated_at: s.artwork_updated_at, source }))
@@ -89,14 +98,14 @@ export default function SignedInCollection({ token, info }: { token: string; inf
                 <SongPickerModal
                     open
                     onClose={() => router.push(routes.library)}
-                    title={info.name ?? ''}
-                    titleActions={<CollectionHeaderActions onPlay={playAll} onMenu={setMenu} />}
+                    title={title}
+                    titleActions={<CollectionHeaderActions label={songId ? 'play' : undefined} onPlay={playAll} onMenu={setMenu} />}
                     toolbar={((library.isSuccess && missing > 0) || info.kind === 'playlist') && (
                         <>
                             {library.isSuccess && missing > 0 && (
                                 <button type="button" data-testid="share-add-to-library" className={buttonClass}
                                     disabled={addAll.isPending} onClick={() => addAll.mutate()}>
-                                    {info.kind === 'album' ? 'Add album to library' : 'Add all to library'}
+                                    {songId ? 'Add to library' : info.kind === 'album' ? 'Add album to library' : 'Add all to library'}
                                 </button>
                             )}
                             {info.kind === 'playlist' && (

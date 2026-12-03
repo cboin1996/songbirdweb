@@ -221,7 +221,8 @@ export function CardMenuButton({ onMenu }: { onMenu: (pos: MenuPos) => void }) {
 }
 
 /** A pop-up header's "play all" button, which always starts the collection afresh, and ⋮ menu button. */
-export function CollectionHeaderActions({ onPlay, onMenu }: {
+export function CollectionHeaderActions({ label = 'play all', onPlay, onMenu }: {
+    label?: string
     onPlay: () => void
     onMenu: (pos: MenuPos) => void
 }) {
@@ -233,7 +234,7 @@ export function CollectionHeaderActions({ onPlay, onMenu }: {
                 className="flex items-center gap-1.5 px-3 py-1 bg-sky-500 hover:bg-sky-400 text-white rounded-full text-sm font-medium transition-colors touch-manipulation"
             >
                 <FaPlay size={9} />
-                play all
+                {label}
             </button>
             <button
                 data-testid="collection-menu-button"

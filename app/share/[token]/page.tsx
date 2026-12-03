@@ -1,11 +1,10 @@
 import Image from "next/image"
 import { fetchShareInfo, fetchCurrentUser } from "../../lib/data"
-import ShareActions from "./share-actions"
 import CollectionShare from "./collection-share"
 import { PlayerProvider } from "../../components/player"
 import { ToastProvider } from "../../components/toast"
 import { OfflineSaveProvider } from "../../lib/offline-save-context"
-import SignedInCollection from "./signed-in-collection"
+import SignedInShare from "./signed-in-share"
 
 export const dynamic = 'force-dynamic';
 
@@ -27,17 +26,19 @@ export default async function SharePage({ params, searchParams }: {
         )
     }
 
-    if (info.kind === 'album' || info.kind === 'playlist') {
-        if (!user) return <CollectionShare token={token} info={info} zipRefusal={zip} />
-        // The library's providers, for this page only, as for a song link.
+    const isCollection = info.kind === 'album' || info.kind === 'playlist'
+    // Signed in, every kind of link opens as the library's pop-up, which closes
+    // to the library. The library's providers, for this page only.
+    if (user && (isCollection || (info.song_id && info.properties))) {
         return (
             <main className="min-h-screen bg-gray-50 dark:bg-gray-950">
                 <ToastProvider><OfflineSaveProvider><PlayerProvider>
-                    <SignedInCollection token={token} info={info} />
+                    <SignedInShare token={token} info={info} />
                 </PlayerProvider></OfflineSaveProvider></ToastProvider>
             </main>
         )
     }
+    if (isCollection) return <CollectionShare token={token} info={info} zipRefusal={zip} />
 
     const p = info.properties
     // Relative URL hits Next.js's /v1 proxy (app/v1/[...path]/route.ts),
@@ -67,20 +68,12 @@ export default async function SharePage({ params, searchParams }: {
                     )}
                 </div>
 
-                {user && p && info.song_id ? (
-                    // PlayerProvider scoped here only (not in root layout) so anon
-                    // visitors don't trigger authenticated background fetches.
-                    <PlayerProvider>
-                        <ShareActions songId={info.song_id} properties={p} downloadUrl={downloadUrl} artworkCached={info.artwork_cached} artworkUpdatedAt={info.artwork_updated_at} />
-                    </PlayerProvider>
-                ) : (
-                    <a
-                        href={downloadUrl}
-                        className="flex items-center gap-2 px-6 py-3 bg-sky-500 hover:bg-sky-400 text-white rounded-full font-medium transition-colors text-sm"
-                    >
-                        Download
-                    </a>
-                )}
+                <a
+                    href={downloadUrl}
+                    className="flex items-center gap-2 px-6 py-3 bg-sky-500 hover:bg-sky-400 text-white rounded-full font-medium transition-colors text-sm"
+                >
+                    Download
+                </a>
 
                 <p className="text-xs text-gray-300 dark:text-gray-600">
                     shared via songbird · expires {new Date(info.expires_at).toLocaleDateString()}

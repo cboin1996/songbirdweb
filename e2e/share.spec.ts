@@ -37,7 +37,7 @@ test.describe('share links', () => {
         await expect(menu.getByRole('button', { name: /link copied/i })).toBeVisible({ timeout: 15000 })
     })
 
-    test('share/[token] page renders song properties for a valid token', async ({ page }) => {
+    test('a valid song link: the pop-up signed in, the plain page signed out', async ({ page }) => {
         const errors: string[] = []
         page.on('pageerror', err => { if (!ignoreError(err.message)) errors.push(err.message) })
 
@@ -53,6 +53,12 @@ test.describe('share links', () => {
 
             await page.goto(sharePath(body.token))
             // The track name should appear somewhere on the share page.
+            const modal = page.getByTestId('share-collection-modal')
+            await expect(modal.getByText(song!.track, { exact: false }).first()).toBeVisible({ timeout: 10000 })
+            await expect(modal.getByTestId('collection-play')).toHaveText('play')
+
+            await page.context().clearCookies()
+            await page.goto(sharePath(body.token))
             await expect(page.getByText(song!.track, { exact: false }).first()).toBeVisible({ timeout: 10000 })
 
             // The art is asked for at a versioned path, which the API serves immutably.
