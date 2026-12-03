@@ -80,12 +80,9 @@ export default function SignedInCollection({ token, info }: { token: string; inf
                 open
                 onClose={() => router.push(routes.library)}
                 title={info.name ?? ''}
-                titleActions={
-                    <CollectionHeaderActions
-                        playing={playContextId === source.id && isPlaying}
-                        onPlay={playAll}
-                        onMenu={setMenu}
-                    >
+                titleActions={<CollectionHeaderActions playing={playContextId === source.id && isPlaying} onPlay={playAll} onMenu={setMenu} />}
+                toolbar={((library.isSuccess && missing > 0) || info.kind === 'playlist') && (
+                    <>
                         {library.isSuccess && missing > 0 && (
                             <button type="button" data-testid="share-add-to-library" className={buttonClass}
                                 disabled={addAll.isPending} onClick={() => addAll.mutate()}>
@@ -98,8 +95,8 @@ export default function SignedInCollection({ token, info }: { token: string; inf
                                 Save as my playlist
                             </button>
                         )}
-                    </CollectionHeaderActions>
-                }
+                    </>
+                )}
                 // Rows wait for the library, so none claims to be missing from it too early.
                 songs={library.isPending ? [] : songs}
                 emptyState={library.isPending ? 'loading…' : 'no songs'}

@@ -8,7 +8,7 @@ import { ArtImage } from '../../components/art-image'
 import { queryKeys } from "../../lib/query-keys"
 import SongPickerModal, { PickerSong } from "../../components/song-picker-modal"
 import CollectionSongRow, { COLLECTION_ROW_H } from "../../components/collection-song-row"
-import CollectionMenu, { CollectionHeaderActions, useCardMenu, type MenuPos, type MenuItem } from "../../components/collection-menu"
+import CollectionMenu, { CollectionHeaderActions, CardMenuButton, useCardMenu, type MenuPos, type MenuItem } from "../../components/collection-menu"
 import { saveSongsOffline, reportSaveResult, uncacheSong, cacheArtworkUrls, refreshSavedArtwork } from "../../lib/offline"
 import { useOfflineSave } from "../../lib/offline-save-context"
 import { useOnline } from "../../lib/use-online"
@@ -75,6 +75,7 @@ const AlbumCard = memo(function AlbumCard({ album, isCompact, isActive, isPlayin
                         : <FaPlay size={10} className="text-gray-300 dark:text-gray-600" />
                     }
                 </div>
+                <CardMenuButton onMenu={pos => onMenu(album, pos)} />
             </button>
         )
     }
@@ -105,10 +106,13 @@ const AlbumCard = memo(function AlbumCard({ album, isCompact, isActive, isPlayin
                     </div>
                 </div>
             </div>
-            <div className="flex flex-col min-w-0">
-                <span className={`text-sm font-medium truncate${isActive ? ' text-sky-500' : ''}`}>{album.name}</span>
-                <span className="text-xs text-sky-500 truncate">{album.artistName}</span>
-                <span className="text-xs text-gray-400">{album.songs.length} songs</span>
+            <div className="flex items-start gap-1">
+                <div className="flex flex-col min-w-0 flex-1">
+                    <span className={`text-sm font-medium truncate${isActive ? ' text-sky-500' : ''}`}>{album.name}</span>
+                    <span className="text-xs text-sky-500 truncate">{album.artistName}</span>
+                    <span className="text-xs text-gray-400">{album.songs.length} songs</span>
+                </div>
+                <CardMenuButton onMenu={pos => onMenu(album, pos)} />
             </div>
         </button>
     )
@@ -819,10 +823,11 @@ export default function LibraryList() {
                     <FaPlay size={9} />
                     play all{deferredQuery ? ` (${displaySongs.length})` : ''}
                 </button>
-                {/* Desktop: search fills the line between play all and the icons. Mobile: play all and
+                {/* Desktop: search takes the room between play all and the icons, up to a width that
+                    still reads as a field on a wide screen. Mobile: play all and
                     the icons share the top row, search takes its own row below. The filter rides on its
                     right. The filter menu spans this pair, so it never runs past the screen edge. */}
-                <div className="relative flex items-center gap-1 flex-1 min-w-[9rem] order-2 basis-full md:order-none md:basis-auto">
+                <div className="relative flex items-center gap-1 flex-1 min-w-[9rem] order-2 basis-full md:order-none md:basis-auto md:max-w-md">
                     <SearchInput value={searchQuery} onChange={setSearchQuery} placeholder="search library…" testId="library-search" className="flex-1 min-w-0" />
                     {/* Playlists list their own songs; the filters apply to the song views. */}
                     {viewMode !== 'playlists' && (

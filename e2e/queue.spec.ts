@@ -645,11 +645,15 @@ test.describe('player queue', () => {
             await row.click()
             await expect.poll(() => player.getTrackName(), { timeout: 5000 }).toBe(name)
             await expect(player.playPause).toHaveAttribute('title', 'pause')
+            await expect(row.getByTestId('row-playing')).toHaveAttribute('data-playing', 'true')
+            await expect(modal.getByTestId('row-playing')).toHaveCount(1)
+            await expect(modal.getByTestId('collection-play')).toHaveText(/pause|play all/)
             await expect.poll(async () => (await serverQueue()).filter(id => id !== tapped), { timeout: 10000 })
                 .toEqual(before.filter(id => id !== tapped))
 
             await row.click()
             await expect(player.playPause).toHaveAttribute('title', 'play')
+            await expect(row.getByTestId('row-playing')).toHaveAttribute('data-playing', 'false')
         } finally {
             await api.dispose()
         }
@@ -766,9 +770,11 @@ test.describe('player queue', () => {
 
             // Header play, shuffle off: the playlist's first song.
             await tile.click()
+            await expect(page.getByTestId('collection-play')).toHaveText('play all')
             await page.getByTestId('collection-play').click()
             await expect.poll(async () => (await (await api.get(`${API_V1}/player/state`)).json()).current_song_uuid,
                 { timeout: 10000 }).toBe(a)
+            await expect(page.getByTestId('collection-play')).toHaveText('pause')
             // Again: it pauses.
             await page.getByTestId('collection-play').click()
             await expect(player.playPause).toHaveAttribute('title', 'play')

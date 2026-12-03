@@ -60,6 +60,13 @@ export default function CollectionMenu({ pos, onClose, songs, source, share, bef
         return () => window.removeEventListener('keydown', close)
     }, [onClose])
 
+    // Placed from where it was opened; a scroll (page or any list) moves that away. Its own scroll doesn't.
+    useEffect(() => {
+        const close = (e: Event) => { if (!ref.current?.contains(e.target as Node)) onClose() }
+        document.addEventListener('scroll', close, true)
+        return () => document.removeEventListener('scroll', close, true)
+    }, [onClose])
+
     return createPortal(
         <>
             <div className="fixed inset-0 z-[85]" onClick={onClose} onContextMenu={e => { e.preventDefault(); onClose() }} />
@@ -193,23 +200,41 @@ export function useCardMenu(open: (pos: MenuPos) => void) {
     }
 }
 
-/** A pop-up header's play button and ⋮ menu button. */
-export function CollectionHeaderActions({ playing, onPlay, onMenu, children }: {
+/** A card's visible ⋮, since a touch screen shows no sign of the long press. A span: cards are buttons. */
+export function CardMenuButton({ onMenu }: { onMenu: (pos: MenuPos) => void }) {
+    return (
+        <span
+            role="button"
+            data-testid="card-menu-button"
+            aria-label="More options"
+            onClick={e => {
+                e.stopPropagation()
+                const r = e.currentTarget.getBoundingClientRect()
+                onMenu({ x: r.right - MENU_W, y: r.bottom })
+            }}
+            onTouchStart={e => e.stopPropagation()}
+            className="shrink-0 p-2 -m-1 text-gray-400 hover:text-sky-500 active:text-sky-500 cursor-pointer touch-manipulation"
+        >
+            <FaEllipsisV size={12} />
+        </span>
+    )
+}
+
+/** A pop-up header's "play all" button and ⋮ menu button. */
+export function CollectionHeaderActions({ playing, onPlay, onMenu }: {
     playing: boolean
     onPlay: () => void
     onMenu: (pos: MenuPos) => void
-    children?: React.ReactNode
 }) {
     return (
         <>
-            {children}
             <button
                 data-testid="collection-play"
                 onClick={onPlay}
-                aria-label={playing ? 'Pause' : 'Play'}
-                className="w-8 h-8 rounded-full bg-sky-500 hover:bg-sky-400 text-white flex items-center justify-center touch-manipulation"
+                className="flex items-center gap-1.5 px-3 py-1 bg-sky-500 hover:bg-sky-400 text-white rounded-full text-sm font-medium transition-colors touch-manipulation"
             >
-                {playing ? <FaPause size={11} /> : <FaPlay size={11} className="ml-0.5" />}
+                {playing ? <FaPause size={9} /> : <FaPlay size={9} />}
+                {playing ? 'pause' : 'play all'}
             </button>
             <button
                 data-testid="collection-menu-button"

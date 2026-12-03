@@ -16,13 +16,13 @@ export interface CollectionSong {
     root_song_id?: string | null
 }
 
-/** A pop-up row's height: the library's compact row. */
-export const COLLECTION_ROW_H = 72
+/** A pop-up row's height: a queue row, with room for its border. */
+export const COLLECTION_ROW_H = 56
 
 export type CollectionSource = PlayContext
 
 /**
- * A song row in an album or playlist pop-up: the library's row, played the
+ * A song row in an album or playlist pop-up: drawn like a queue row, played the
  * library's way. Tap plays it now (next in the queue, then skip) without
  * touching the rest of the queue; tapping the playing song pauses or resumes;
  * offline, a song not saved on this device is dimmed and says so.
@@ -69,6 +69,7 @@ export default function CollectionSongRow({
             onCacheChange={onCacheChange}
             onRemove={onRemove}
             compact
+            queueStyle
             isPrivate={!!song.owner_id || !!song.parent_song_id}
             playlists={playlists}
             onPlaylistAdd={onPlaylistAdd}

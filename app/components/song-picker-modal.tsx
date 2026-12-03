@@ -20,6 +20,8 @@ interface SongPickerModalProps {
     onClose(): void
     title: string
     titleActions?: React.ReactNode
+    // A row of buttons under the header, for those that would crowd the title.
+    toolbar?: React.ReactNode
     songs: PickerSong[]
     // select
     selectable?: boolean
@@ -44,7 +46,7 @@ interface SongPickerModalProps {
 const ROW_H = 52
 
 export default function SongPickerModal({
-    open, onClose, title, titleActions, songs,
+    open, onClose, title, titleActions, toolbar, songs,
     selectable = false, initialSelected, actionLabel, actionLoading, onConfirm,
     reorderable = false, onReorder,
     emptyState = 'no songs',
@@ -151,34 +153,36 @@ export default function SongPickerModal({
         <div data-testid={testId} className="fixed inset-x-0 top-0 bottom-[var(--player-bar-h,88px)] sm:inset-0 z-[80] flex items-end sm:items-center justify-center">
             {/* backdrop */}
             <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={onClose} />
-            <div className="relative z-10 w-full sm:w-[480px] max-h-[85svh] sm:max-h-[85vh] flex flex-col bg-surface rounded-t-2xl sm:rounded-2xl shadow-2xl overflow-hidden">
+            <div className="relative z-10 w-full sm:w-[480px] max-h-[85svh] sm:max-h-[85vh] flex flex-col bg-surface border border-gray-200 dark:border-gray-700 rounded-t-2xl sm:rounded-lg shadow-lg overflow-hidden">
                 {/* header */}
                 <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100 dark:border-gray-800 shrink-0">
                     <span className="font-semibold text-sm flex-1 min-w-0 truncate">{title}</span>
                     <div className="flex items-center gap-3 shrink-0">
                         {titleActions}
-                        {selectable && (
-                            <button
-                                onClick={selected.size === eligibleIds.length ? clearAll : () => setAll(eligibleIds)}
-                                className="text-xs text-sky-500 hover:text-sky-400 font-medium"
-                            >
-                                {selected.size === eligibleIds.length
-                                    ? 'deselect all'
-                                    : hasDisabled ? 'select eligible' : 'select all'}
-                            </button>
-                        )}
                         <button onClick={onClose} aria-label="Close" className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 p-2 -m-1 touch-manipulation">
                             <FaTimes size={14} />
                         </button>
                     </div>
                 </div>
 
+                {toolbar && (
+                    <div className="flex flex-wrap items-center gap-2 px-4 py-2 border-b border-gray-100 dark:border-gray-800 shrink-0">{toolbar}</div>
+                )}
+
                 {/* song count + selected count */}
                 {selectable && (
-                    <div className="px-4 py-1.5 border-b border-gray-100 dark:border-gray-800 shrink-0">
+                    <div className="flex items-center justify-between gap-3 px-4 py-1.5 border-b border-gray-100 dark:border-gray-800 shrink-0">
                         <span className="text-xs text-gray-400">
                             {selected.size > 0 ? `${selected.size} of ${songs.length} selected` : `${songs.length} song${songs.length !== 1 ? 's' : ''}`}
                         </span>
+                        <button
+                            onClick={selected.size === eligibleIds.length ? clearAll : () => setAll(eligibleIds)}
+                            className="text-xs text-sky-500 hover:text-sky-400 font-medium"
+                        >
+                            {selected.size === eligibleIds.length
+                                ? 'deselect all'
+                                : hasDisabled ? 'select eligible' : 'select all'}
+                        </button>
                     </div>
                 )}
 

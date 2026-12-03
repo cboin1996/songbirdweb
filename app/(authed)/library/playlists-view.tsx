@@ -10,12 +10,11 @@ import { useStartSong } from '../../components/use-start-song'
 import {
     FaPlay, FaPause, FaPlus, FaTimes, FaMusic,
     FaHeadphones, FaHeart, FaStar, FaList, FaFire, FaBolt, FaGlobe, FaDrum, FaGuitar,
-    FaPencilAlt, FaTrash,
 } from 'react-icons/fa'
 import { routes } from '../../lib/routes'
 import SongPickerModal, { PickerSong } from '../../components/song-picker-modal'
 import CollectionSongRow, { COLLECTION_ROW_H } from '../../components/collection-song-row'
-import CollectionMenu, { CollectionHeaderActions, useCardMenu, type MenuPos } from '../../components/collection-menu'
+import CollectionMenu, { CollectionHeaderActions, CardMenuButton, useCardMenu, type MenuPos } from '../../components/collection-menu'
 
 const PLAYLIST_ICONS: Record<string, React.ComponentType<{ size?: number; className?: string }>> = {
     music: FaMusic,
@@ -152,6 +151,13 @@ export default function PlaylistsView({
         } catch {}
     }
 
+    function openRename() {
+        if (!modalPlaylist) return
+        setRenameValue(modalPlaylist.name)
+        setRenameIcon(modalPlaylist.icon ?? 'music')
+        setRenaming(true)
+    }
+
     async function handleDelete() {
         if (!modalPlaylist) return
         if (!confirm(`Delete "${modalPlaylist.name}"?`)) return
@@ -250,22 +256,7 @@ export default function PlaylistsView({
                     playing={playContext?.id === modalPlaylist.id && isPlaying}
                     onPlay={() => playAll(modalSongs.map(p => modalFull.get(p.uuid)).filter((x): x is PlaylistSong => !!x), modalPlaylist)}
                     onMenu={pos => setMenu({ pl: modalPlaylist, pos, songs: modalSongs.map(p => modalFull.get(p.uuid)).filter((x): x is PlaylistSong => !!x), header: true })}
-                >
-                    <button
-                        onClick={() => { setRenameValue(modalPlaylist.name); setRenameIcon(modalPlaylist.icon ?? 'music'); setRenaming(true) }}
-                        className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 p-2 -m-1 touch-manipulation"
-                        title="rename"
-                    >
-                        <FaPencilAlt size={11} />
-                    </button>
-                    <button
-                        onClick={handleDelete}
-                        className="text-gray-400 hover:text-red-400 p-2 -m-1 touch-manipulation"
-                        title="delete playlist"
-                    >
-                        <FaTrash size={11} />
-                    </button>
-                </CollectionHeaderActions>
+                />
             )}
         </>
     )
@@ -309,7 +300,8 @@ export default function PlaylistsView({
             {/* grid */}
             <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-7 gap-1">
                 {playlists.map(pl => {
-                    const isThisPlaying = playContext?.id === pl.id && isPlaying
+                    const isActive = playContext?.id === pl.id
+                    const isThisPlaying = isActive && isPlaying
                     return (
                         <CardButton
                             key={pl.id}
@@ -322,7 +314,7 @@ export default function PlaylistsView({
                                     ? <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
                                     : <PlaylistIcon pl={pl} size={32} />
                                 }
-                                <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity rounded-lg">
+                                <div data-testid="playlist-card-play" className={`absolute inset-0 flex items-center justify-center transition-opacity rounded-lg ${isActive ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}>
                                     <div
                                         role="button"
                                         onClick={async e => {
@@ -336,9 +328,12 @@ export default function PlaylistsView({
                                     </div>
                                 </div>
                             </div>
-                            <div className="flex flex-col min-w-0">
-                                <p className="text-sm font-medium truncate">{pl.name}</p>
-                                <p className="text-xs text-gray-400">{pl.song_count} songs</p>
+                            <div className="flex items-start gap-1">
+                                <div className="flex flex-col min-w-0 flex-1">
+                                    <p className={`text-sm font-medium truncate${isActive ? ' text-sky-500' : ''}`}>{pl.name}</p>
+                                    <p className="text-xs text-gray-400">{pl.song_count} songs</p>
+                                </div>
+                                <CardMenuButton onMenu={pos => openMenu(pl, pos)} />
                             </div>
                         </CardButton>
                     )
@@ -385,7 +380,10 @@ export default function PlaylistsView({
                     songs={menu.songs}
                     source={source(menu.pl)}
                     share={{ kind: 'playlist', id: menu.pl.id }}
-                    after={menu.header ? [] : [
+                    after={menu.header ? [
+                        { label: 'Rename', onSelect: openRename },
+                        { label: 'Delete', danger: true, onSelect: () => { void handleDelete() } },
+                    ] : [
                         { label: 'Rename', onSelect: () => { void startRename(menu.pl) } },
                         { label: 'Open', onSelect: () => { void openModal(menu.pl) } },
                         { label: 'Delete', danger: true, onSelect: () => { void deleteFromMenu(menu.pl) } },

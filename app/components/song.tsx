@@ -9,7 +9,7 @@ import { copyText, shareUrl } from "../lib/clipboard";
 import { addToLibrary, removeFromLibrary, downloadSongToFile, createShareToken, DownloadedSong, songArtworkUrl, artworkUrl, addSongToPlaylist, addServerOfflineSong, removeServerOfflineSong } from "../lib/data";
 import { queryKeys } from "../lib/query-keys";
 import { cacheSong, uncacheSong } from "../lib/offline";
-import { FaBookmark, FaRegBookmark, FaEllipsisV, FaLock, FaCloudDownloadAlt } from "react-icons/fa";
+import { FaBookmark, FaPause, FaPlay, FaRegBookmark, FaEllipsisV, FaLock, FaCloudDownloadAlt } from "react-icons/fa";
 import { MdCloudOff } from "react-icons/md";
 import Image from "next/image";
 import { usePlayerActions, usePlayerSelector, usePlayerStateNow } from "./player";
@@ -21,7 +21,7 @@ import { useUser } from "../lib/user-context";
 import { useOnline } from "../lib/use-online";
 import CommunityBadge from "./community-badge";
 
-function SongInner({ song, selected, onClick, inLibrary: initialInLibrary, cachedOffline: initialCachedOffline, onRemove, onCacheChange, compact, rank, isPrivate, playlists, onPlaylistAdd, selectMode, isSelected, onSelect, onLongPress, showSource, hasDraft, isEligible, unsavedOffline }: {
+function SongInner({ song, selected, onClick, inLibrary: initialInLibrary, cachedOffline: initialCachedOffline, onRemove, onCacheChange, compact, rank, isPrivate, playlists, onPlaylistAdd, selectMode, isSelected, onSelect, onLongPress, showSource, hasDraft, isEligible, unsavedOffline, queueStyle }: {
     song: DownloadedSong,
     selected: boolean,
     onClick: (e?: React.MouseEvent) => void,
@@ -43,6 +43,8 @@ function SongInner({ song, selected, onClick, inLibrary: initialInLibrary, cache
     isEligible?: boolean,
     // Offline, a song that is listed but not saved on this device: dimmed, with the cloud-off icon.
     unsavedOffline?: boolean,
+    // With compact: drawn like a queue row, for the album and playlist pop-ups.
+    queueStyle?: boolean,
 }) {
     useRenderCount('row')
     const { isAdmin } = useUser()
@@ -66,6 +68,8 @@ function SongInner({ song, selected, onClick, inLibrary: initialInLibrary, cache
     const { pause, resume, queueSongs, onLibraryAdd, onLibraryRemove } = usePlayerActions()
     const playerNow = usePlayerStateNow()
     const isCurrentSong = usePlayerSelector(isCurrentSelector(song.songId))
+    // Only the current queue-style row listens to play and pause.
+    const showPause = usePlayerSelector(s => !!queueStyle && isCurrentSong && s.isPlaying)
     const { showToast } = useToast()
     const queryClient = useQueryClient()
     const pathname = usePathname()
@@ -344,6 +348,7 @@ function SongInner({ song, selected, onClick, inLibrary: initialInLibrary, cache
     ) : null
 
     const iconSz = compact ? 12 : 15
+    const artPx = queueStyle ? 36 : 48
 
     const kebabMenu = song.songId ? (
         <div onClick={e => e.stopPropagation()}>
@@ -355,8 +360,8 @@ function SongInner({ song, selected, onClick, inLibrary: initialInLibrary, cache
     ) : null
 
     const actions = (
-        <div className="flex flex-col items-center gap-2">
-            {kebabMenu}
+        <div className={queueStyle ? 'flex items-center gap-3' : 'flex flex-col items-center gap-2'}>
+            {queueStyle ? <div className="order-last">{kebabMenu}</div> : kebabMenu}
             {song.songId && (
                 <button
                     data-testid="song-library-toggle"
@@ -410,7 +415,7 @@ function SongInner({ song, selected, onClick, inLibrary: initialInLibrary, cache
                     onTouchStart={handleTouchStart}
                     onTouchEnd={cancelLongPress}
                     onTouchMove={cancelLongPress}
-                    className={`${unsavedOffline ? 'opacity-50 ' : ''}relative flex items-center gap-3 w-full text-left rounded-md p-3 transition-colors cursor-pointer hover:bg-gray-100 dark:hover:bg-gray-900 touch-manipulation select-none ${isSelected ? 'bg-sky-50 dark:bg-sky-950/30' : selected ? 'bg-gray-100 dark:bg-gray-800' : ''}`}
+                    className={`${unsavedOffline ? 'opacity-50 ' : ''}relative flex items-center gap-3 w-full text-left rounded-md transition-colors cursor-pointer touch-manipulation select-none ${queueStyle ? 'px-2 py-2 hover:bg-gray-50 dark:hover:bg-gray-800/50' : 'p-3 hover:bg-gray-100 dark:hover:bg-gray-900'} ${isSelected ? 'bg-sky-50 dark:bg-sky-950/30' : selected && !queueStyle ? 'bg-gray-100 dark:bg-gray-800' : ''}`}
                 >
                     {checkboxOverlay}
                     {rank !== undefined && (
@@ -418,20 +423,27 @@ function SongInner({ song, selected, onClick, inLibrary: initialInLibrary, cache
                     )}
                     <div className={`shrink-0 transition-all ${selectMode ? 'ml-7' : ''}`}>
                         {artSrc(200) ? (
-                            <Image src={artSrc(200)!} alt="" width={48} height={48} className="rounded" unoptimized={song.artworkCached && !artworkFailed} onError={onArtError} />
+                            <Image src={artSrc(200)!} alt="" width={artPx} height={artPx} className={queueStyle ? 'rounded w-9 h-9 object-cover' : 'rounded'} unoptimized={song.artworkCached && !artworkFailed} onError={onArtError} />
                         ) : (
-                            <div className="w-12 h-12 rounded bg-gray-100 dark:bg-gray-800 flex items-center justify-center text-lg">🎵</div>
+                            <div className={`${queueStyle ? 'w-9 h-9 text-sm' : 'w-12 h-12 text-lg'} rounded bg-gray-100 dark:bg-gray-800 flex items-center justify-center`}>🎵</div>
                         )}
                     </div>
                     <div className="flex flex-col min-w-0 flex-1 gap-0.5">
-                        <span data-testid="song-track-name" className={`text-base font-medium truncate flex items-center gap-1 ${isCurrentSong ? 'text-sky-500' : ''}`}>
+                        <span data-testid="song-track-name" className={`${queueStyle ? 'text-sm' : 'text-base'} font-medium truncate flex items-center gap-1 ${isCurrentSong ? 'text-sky-500' : ''}`}>
                             {isPrivate && <FaLock size={10} className="text-gray-400 shrink-0" />}
                             {song.properties.trackName || 'Unknown title'}
                             {showSource && song.source === 'community' && <CommunityBadge />}
                             {isEligible && <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" title="publish eligible" />}
                         </span>
-                        <span className="text-sm text-sky-500 truncate">{song.properties.artistName || 'Unknown artist'} · {song.properties.collectionName || 'Unknown album'}</span>
+                        {queueStyle
+                            ? <span className="text-xs text-gray-400 truncate">{song.properties.artistName || 'Unknown artist'}</span>
+                            : <span className="text-sm text-sky-500 truncate">{song.properties.artistName || 'Unknown artist'} · {song.properties.collectionName || 'Unknown album'}</span>}
                     </div>
+                    {queueStyle && isCurrentSong && !selectMode && (
+                        <span data-testid="row-playing" data-playing={showPause} className="shrink-0 text-sky-500">
+                            {showPause ? <FaPause size={9} /> : <FaPlay size={9} />}
+                        </span>
+                    )}
                     {!selectMode ? (
                         <div className="shrink-0" onClick={e => e.stopPropagation()}>
                             {actions}
@@ -515,6 +527,7 @@ const Song = memo(SongInner, (prev, next) => (
     prev.inLibrary === next.inLibrary &&
     prev.cachedOffline === next.cachedOffline &&
     prev.compact === next.compact &&
+    prev.queueStyle === next.queueStyle &&
     prev.rank === next.rank &&
     prev.isPrivate === next.isPrivate &&
     prev.selectMode === next.selectMode &&
