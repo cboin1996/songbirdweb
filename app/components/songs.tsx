@@ -16,8 +16,7 @@ import { trackKey } from "../lib/album-tracks";
 import { FaX } from "react-icons/fa6";
 
 /**
- * `trackList`: an album's tracks as one numbered column, each marked in library,
- * on songbird or missing. The list follows what it is given, except while a
+ * `trackList`: an album's tracks, numbered, in columns by disc, missing ones marked. The list follows what it is given, except while a
  * download is open on one of its rows.
  */
 export default function Songs({ songs: initialSongs, label = 'iTunes Matches', trackList = false, source }: { songs: DownloadedSong[]; label?: string; trackList?: boolean; source?: { label: string; href: string; id: string } }) {
@@ -131,19 +130,9 @@ export default function Songs({ songs: initialSongs, label = 'iTunes Matches', t
         [songs, trackList],
     )
 
-    function renderSection(sectionSongs: DownloadedSong[], label: string) {
-        if (sectionSongs.length === 0) return null
-        return (
-            <div className="py-2">
-                <p className="text-gray-400 text-sm pb-2">{label}</p>
-                <div data-testid={trackList ? 'album-tracks' : undefined} className={isDesktop && !trackList
-                    ? "grid grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-2 md:gap-6"
-                    : "flex flex-col"
-                }>
-                    {sectionSongs.map((song, i) => {
+    function renderRow(song: DownloadedSong) {
                         const globalIndex = songs.indexOf(song)
                         const key = trackList ? trackKey(song) : String(globalIndex)
-                        const heading = discs?.get(key)
                         const inLibrary = song.songId ? libraryIds.has(song.songId) : false
                         const row = (
                             <Song
@@ -173,18 +162,46 @@ export default function Songs({ songs: initialSongs, label = 'iTunes Matches', t
                         )
                         if (!trackList) return <Fragment key={key}>{row}</Fragment>
                         return (
-                            <Fragment key={key}>
-                                {heading?.disc && <DiscHeadingRow disc={heading.disc} count={heading.count} />}
-                                <div data-testid="album-track" className="flex items-center gap-2">
-                                    <div className={`flex-1 min-w-0 ${song.songId ? '' : 'opacity-60'}`}>{row}</div>
-                                    <span data-testid="track-tag" className={`shrink-0 w-20 text-right text-xs ${song.songId ? 'text-gray-400' : 'text-amber-500'}`}>
-                                        {!song.songId ? 'missing' : inLibrary ? 'in library' : 'on songbird'}
-                                    </span>
-                                </div>
-                            </Fragment>
+                            <div key={key} data-testid="album-track" className="flex items-center gap-2 break-inside-avoid">
+                                <div className={`flex-1 min-w-0 ${song.songId ? '' : 'opacity-60'}`}>{row}</div>
+                                {!song.songId && <span data-testid="track-tag" className="shrink-0 pr-2 text-xs text-amber-500">missing</span>}
+                            </div>
                         )
-                    })}
+    }
+
+    function renderSection(sectionSongs: DownloadedSong[], label: string) {
+        if (sectionSongs.length === 0) return null
+        return (
+            <div className="py-2">
+                <p className="text-gray-400 text-sm pb-2">{label}</p>
+                <div className={isDesktop
+                    ? "grid grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-2 md:gap-6"
+                    : "flex flex-col"
+                }>
+                    {sectionSongs.map(renderRow)}
                 </div>
+            </div>
+        )
+    }
+
+    // Each disc fills down its columns, so the numbers read like a record sleeve.
+    function renderDiscs() {
+        const groups: DownloadedSong[][] = []
+        for (const song of songs) {
+            if (groups.length === 0 || discs?.get(trackKey(song))) groups.push([])
+            groups[groups.length - 1].push(song)
+        }
+        return (
+            <div data-testid="album-tracks" className="py-2">
+                {groups.map(group => {
+                    const heading = discs?.get(trackKey(group[0]))
+                    return (
+                        <Fragment key={trackKey(group[0])}>
+                            {heading?.disc && <DiscHeadingRow disc={heading.disc} count={heading.count} />}
+                            <div className="columns-1 lg:columns-2 2xl:columns-3 gap-6">{group.map(renderRow)}</div>
+                        </Fragment>
+                    )
+                })}
             </div>
         )
     }
@@ -193,7 +210,7 @@ export default function Songs({ songs: initialSongs, label = 'iTunes Matches', t
         <div className={activeSong ? 'pb-24' : ''}>
             {songs.length === 0
                 ? <p>no songs found.</p>
-                : renderSection(songs, label)
+                : trackList ? renderDiscs() : renderSection(songs, label)
             }
 
             {activeSong && (
