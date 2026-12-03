@@ -217,7 +217,7 @@ function startProbe() {
     // a request that then fails finds the server gone and starts the probe again.
     if (!navigator.onLine) { stopProbe(); return }
     try {
-      const r = await fetch(`${API_V1}/health`, { cache: 'no-store' })
+      const r = await askHealth({})
       if (answeredByServer(r)) window.dispatchEvent(new CustomEvent(EVENTS.serverReachable))
     } catch { /* still unreachable */ }
   }, readTestOverride('__probeIntervalMs', 15000))
@@ -253,28 +253,39 @@ const DOWNLOAD_FILE_PATH = /\/v1\/download\/[^/?]+/
 // its own; if that goes unanswered too, the server is taken as unreachable now.
 // Not for song files, which are legitimately long.
 //
-// "A moment" follows the connection: a weak signal answers every request slowly, and a
-// fixed second and a half took each slow answer for a dead line, so the app went
-// offline and back with every request. Patience is three times the recent answer time,
-// never under these floors and never over the cap.
+// Both waits allow for a weak signal, where a working line answers slowly: a fixed 1.5s
+// each took ordinary slow answers for a dead line, and the app flipped offline and back
+// with every request. The probe's patience follows the line: three times the time the
+// health check (a tiny answer, so a measure of the line, not of payload size) recently
+// took, between a floor and a cap. A dead line is still caught within 2.5s + 8s, before
+// the browser's own timeout.
 const SLOW_REQUEST_MS = 2500
 const SILENCE_PROBE_MS = 3000
-const SILENCE_CAP_MS = 10000
+const SILENCE_PROBE_CAP_MS = 8000
 
-// Recent answer time of API requests, smoothed, in ms; 0 until the first answer.
-let answerMs = 0
-function recordAnswer(ms: number) {
-  answerMs = answerMs ? answerMs * 0.7 + ms * 0.3 : ms
+// Recent health-check answer time, smoothed, in ms; 0 until the first answer.
+let healthMs = 0
+function recordHealth(ms: number) {
+  healthMs = healthMs ? healthMs * 0.7 + ms * 0.3 : ms
 }
-function patience(floor: number): number {
-  return Math.min(SILENCE_CAP_MS, Math.max(floor, answerMs * 3))
+function probePatience(): number {
+  const floor = readTestOverride('__silenceProbeMs', SILENCE_PROBE_MS)
+  return Math.min(Math.max(floor, SILENCE_PROBE_CAP_MS), Math.max(floor, healthMs * 3))
+}
+
+// The health check, timed: an answer from the server itself feeds the line's pace.
+async function askHealth(init: RequestInit): Promise<Response> {
+  const sentAt = Date.now()
+  const r = await fetch(`${API_V1}/health`, { cache: 'no-store', ...init })
+  if (answeredByServer(r)) recordHealth(Date.now() - sentAt)
+  return r
 }
 
 // One probe at a time, shared: slow requests that pile up behind a dead connection ask the
 // server once between them, not once each.
 let silenceProbe: Promise<boolean> | null = null
 function probeServer(): Promise<boolean> {
-  silenceProbe ??= fetch(`${API_V1}/health`, { cache: 'no-store', signal: AbortSignal.timeout(patience(readTestOverride('__silenceProbeMs', SILENCE_PROBE_MS))) })
+  silenceProbe ??= askHealth({ signal: AbortSignal.timeout(probePatience()) })
     .then(r => answeredByServer(r))
     .catch(() => false)
     .finally(() => { silenceProbe = null })
@@ -290,7 +301,7 @@ function watchForSilence(url: string): () => void {
     // The request itself was answered while the probe ran: the server is there.
     if (answered || settled) return
     markServerUnreachable()
-  }, patience(readTestOverride('__slowRequestMs', SLOW_REQUEST_MS)))
+  }, readTestOverride('__slowRequestMs', SLOW_REQUEST_MS))
   return () => { settled = true; clearTimeout(timer) }
 }
 
@@ -300,7 +311,6 @@ function watchForSilence(url: string): () => void {
 async function sendRequest(args: { url: string; method: string; signal?: AbortSignal }, options: RequestInit): Promise<Response> {
   let response: Response;
   const stopWatch = watchForSilence(args.url)
-  const sentAt = Date.now()
   try {
     response = await fetch(args.url, options);
   } catch {
@@ -315,10 +325,7 @@ async function sendRequest(args: { url: string; method: string; signal?: AbortSi
     markServerUnreachable();
     throw new FetchError(`server unavailable: ${args.method} ${args.url}`, 0);
   }
-  if (typeof window !== 'undefined' && answeredByServer(response, args.url)) {
-    if (!DOWNLOAD_FILE_PATH.test(args.url)) recordAnswer(Date.now() - sentAt)
-    window.dispatchEvent(new CustomEvent(EVENTS.serverReachable))
-  }
+  if (typeof window !== 'undefined' && answeredByServer(response, args.url)) window.dispatchEvent(new CustomEvent(EVENTS.serverReachable))
   return response;
 }
 

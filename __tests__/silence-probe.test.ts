@@ -52,21 +52,28 @@ describe('watchForSilence', () => {
         expect(healthCalls).toBe(1)
     })
 
-    it('on a slow but working connection, waits longer before asking, so slow answers do not read as offline', async () => {
-        const { fetchLibrarySongs } = await load()
-        // Floor 100 ms in tests; answers here take about a second.
-        for (let i = 0; i < 3; i++) {
-            const pending = fetchLibrarySongs()
-            await jest.advanceTimersByTimeAsync(1000)
-            libraryDone(json([]))
-            healthDone?.(json({ ok: true }))
-            await pending
+    it('on a slow but working line, gives the health check longer, so slow answers do not read as offline', async () => {
+        ;(window as unknown as { __silenceProbeMs: number }).__silenceProbeMs = 100
+        // The health check answers after `ms`, or fails when the app stops waiting.
+        let healthAfter = 90
+        ;(globalThis as unknown as { fetch: unknown }).fetch = (url: string, init?: RequestInit) => {
+            if (!url.includes('/health')) return new Promise(r => { libraryDone = r })
+            healthCalls += 1
+            return new Promise((resolve, reject) => {
+                const t = setTimeout(() => resolve(json({ ok: true })), healthAfter)
+                init?.signal?.addEventListener('abort', () => { clearTimeout(t); reject(new Error('aborted')) })
+            })
         }
-        const asked = healthCalls
+        const { fetchLibrarySongs } = await load()
+        // A slow request: the check answers in 90 ms, inside the 100 ms floor.
         void fetchLibrarySongs()
-        await jest.advanceTimersByTimeAsync(1500) // slower than the floor, normal for this line
-        expect(healthCalls).toBe(asked)
-        await jest.advanceTimersByTimeAsync(2000) // three times the usual: now it asks
-        expect(healthCalls).toBe(asked + 1)
+        await jest.advanceTimersByTimeAsync(300)
+        expect(unreachable).toBe(0)
+        // The line is that slow: a 200 ms answer is past the floor but within three times its pace.
+        healthAfter = 200
+        void fetchLibrarySongs()
+        await jest.advanceTimersByTimeAsync(500)
+        expect(healthCalls).toBe(2)
+        expect(unreachable).toBe(0)
     })
 })
