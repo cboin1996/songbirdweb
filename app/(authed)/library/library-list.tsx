@@ -690,12 +690,15 @@ export default function LibraryList() {
         setBulkLoading(false)
     }
 
-    // Queue the selection in the order the library shows it, in one request.
+    // Queue the selection in the order it was picked, in one request. A range
+    // or "select all" is picked top to bottom.
     function bulkQueue(position: 'next' | 'last') {
         const baseCtx = VIEW_CONTEXT[viewMode]
         const ctx = { ...baseCtx, id: viewMode === 'songs' ? 'library' : viewMode }
-        const picked = allSortedSongs
-            .filter(s => s.properties && selectedIds.has(s.uuid))
+        const byId = new Map(allSortedSongs.map(s => [s.uuid, s]))
+        const picked = [...selectedIds]
+            .flatMap(id => byId.get(id) ?? [])
+            .filter(s => s.properties)
             .map(s => ({ uuid: s.uuid, properties: s.properties!, last_position: s.last_position, last_played_at: s.last_played_at, artwork_cached: s.artwork_cached, artwork_updated_at: s.artwork_updated_at, source: { ...ctx, href: withSong(baseCtx.href, s.uuid) } }))
         queueSongs(picked, position)
         exitSelectMode()

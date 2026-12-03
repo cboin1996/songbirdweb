@@ -583,13 +583,14 @@ test.describe('player queue', () => {
             await lib.kebabMenu().getByRole('button', { name: 'Play last' }).click()
             await expect(lib.kebabMenu()).not.toBeVisible({ timeout: 3000 })
 
+            // Picked c then b, against the library's order: the queue keeps the picks' order.
             await lib.enterSelectMode()
             await page.locator(`[data-song-id="${c}"]`).first().click()
             await page.locator(`[data-song-id="${b}"]`).first().click()
             await lib.bulkBar.getByRole('button', { name: 'Play last' }).click()
             await expect(lib.bulkBar).toHaveCount(0)
 
-            const expected = [a, d, b, c]
+            const expected = [a, d, c, b]
             await player.openQueue()
             await expect.poll(() => player.queueSongIds(), { timeout: 5000 }).toEqual(expected)
             await expect.poll(async () => (await (await api.get(`${API_V1}/player/state`)).json()).queue,
