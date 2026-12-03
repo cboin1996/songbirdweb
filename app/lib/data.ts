@@ -1233,6 +1233,8 @@ export type AlbumChoice = { id: string } | { name: string; artist: string }
 export interface AlbumResult extends AlbumSummary {
   in_library_count: number
   song_count: number
+  /** Every song you can see on it is private. */
+  private?: boolean
   /** "itunes" when its missing tracks can be checked. */
   provider?: string | null
 }
@@ -1264,16 +1266,44 @@ export async function fetchAlbum(albumId: string): Promise<AlbumDetail | undefin
   return await fetchData<AlbumDetail>({ url: `${API_V1}/albums/${encodeURIComponent(albumId)}`, method: 'GET' })
 }
 
-/** iTunes tracks no song on the server stands for; null missing with error: iTunes failed. */
+/** An iTunes album. */
+export interface StoreAlbum {
+  provider_id: string
+  name: string
+  artist: string
+  track_count: number | null
+}
+
+/** An iTunes album that has songs on songbird. */
+export interface StoreMatch {
+  provider_id: string
+  album_id: string
+  song_count: number
+  in_library_count: number
+}
+
+/** iTunes tracks no song on the server stands for; null missing: no iTunes album settled, or with error, iTunes failed. */
 export interface MissingTracks {
   album: AlbumResult
   songs: CatalogSong[]
   missing: Properties[] | null
   error: boolean
+  /** The iTunes album the tracks were checked against. */
+  match?: StoreAlbum | null
+  /** For an album with no iTunes ID: what its name and artist find. */
+  candidates?: StoreAlbum[]
 }
 
-export async function fetchMissingTracks(albumId: string): Promise<MissingTracks | undefined> {
-  return await fetchData<MissingTracks>({ url: `${API_V1}/albums/${encodeURIComponent(albumId)}/missing`, method: 'GET' })
+export async function fetchMissingTracks(albumId: string, providerId?: string): Promise<MissingTracks | undefined> {
+  const pick = providerId ? `?${new URLSearchParams({ provider_id: providerId })}` : ''
+  return await fetchData<MissingTracks>({ url: `${API_V1}/albums/${encodeURIComponent(albumId)}/missing${pick}`, method: 'GET' })
+}
+
+/** Which of these iTunes albums have songs on songbird. */
+export async function matchStoreAlbums(albums: AlbumProps[]): Promise<StoreMatch[]> {
+  const items = albums.map(a => ({ provider_id: String(a.collectionId), name: a.collectionName, artist: a.artistName }))
+  const res = await fetchData<{ matches: StoreMatch[] }>({ url: `${API_V1}/albums/match`, method: 'POST', body: { items } })
+  return res?.matches ?? []
 }
 
 /** Adds the album's catalog songs you don't have; returns how many. */

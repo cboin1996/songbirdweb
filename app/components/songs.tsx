@@ -1,7 +1,7 @@
 'use client'
 import { useIsDesktop } from "../lib/use-is-desktop"
 import { addSongToLibraryCache } from '../lib/library-cache'
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { DownloadedSong, LibraryEntry, downloadSongViaUrl, downloadSongToFile, addToLibrary, fetchLibrary, tagSong, toPlayableSong } from "../lib/data";
@@ -10,9 +10,17 @@ import { usePlayer } from "./player";
 import { routes } from "../lib/routes";
 import Song from "./song";
 import Spinner from "./spinner";
+import DiscHeadingRow from "./disc-heading";
+import { albumSections } from "../lib/library-grouping";
+import { trackKey } from "../lib/album-tracks";
 import { FaX } from "react-icons/fa6";
 
-export default function Songs({ songs: initialSongs, label = 'iTunes Matches' }: { songs: DownloadedSong[]; label?: string }) {
+/**
+ * `trackList`: an album's tracks as one numbered column, each marked in library,
+ * on songbird or missing. The list follows what it is given, except while a
+ * download is open on one of its rows.
+ */
+export default function Songs({ songs: initialSongs, label = 'iTunes Matches', trackList = false, source }: { songs: DownloadedSong[]; label?: string; trackList?: boolean; source?: { label: string; href: string; id: string } }) {
     const isDesktop = useIsDesktop()
     const noActiveIndex = -1
     const [songs, setSongs] = useState<DownloadedSong[]>(initialSongs)
@@ -33,8 +41,12 @@ export default function Songs({ songs: initialSongs, label = 'iTunes Matches' }:
     // "Show more" hands in a longer list: append its new tail, keeping the rows
     // already shown (and any download made from them) as they are.
     useEffect(() => {
+        if (trackList) {
+            if (activeIndex === noActiveIndex) setSongs(initialSongs)
+            return
+        }
         setSongs(prev => initialSongs.length > prev.length ? [...prev, ...initialSongs.slice(prev.length)] : prev)
-    }, [initialSongs])
+    }, [initialSongs, trackList, activeIndex])
 
     useEffect(() => {
         if (activeIndex !== noActiveIndex && status === 'idle') {
@@ -114,20 +126,27 @@ export default function Songs({ songs: initialSongs, label = 'iTunes Matches' }:
         }
     }
 
+    const discs = useMemo(
+        () => trackList ? albumSections(songs.map(s => ({ uuid: trackKey(s), properties: s.properties }))).headings : null,
+        [songs, trackList],
+    )
+
     function renderSection(sectionSongs: DownloadedSong[], label: string) {
         if (sectionSongs.length === 0) return null
         return (
             <div className="py-2">
                 <p className="text-gray-400 text-sm pb-2">{label}</p>
-                <div className={isDesktop
+                <div data-testid={trackList ? 'album-tracks' : undefined} className={isDesktop && !trackList
                     ? "grid grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-2 md:gap-6"
                     : "flex flex-col"
                 }>
                     {sectionSongs.map((song, i) => {
                         const globalIndex = songs.indexOf(song)
-                        return (
+                        const key = trackList ? trackKey(song) : String(globalIndex)
+                        const heading = discs?.get(key)
+                        const inLibrary = song.songId ? libraryIds.has(song.songId) : false
+                        const row = (
                             <Song
-                                key={globalIndex}
                                 song={song}
                                 selected={song.songId ? current?.uuid === song.songId : activeIndex === globalIndex}
                                 onClick={() => {
@@ -135,7 +154,7 @@ export default function Songs({ songs: initialSongs, label = 'iTunes Matches' }:
                                         const here = typeof window !== 'undefined'
                                             ? window.location.pathname + window.location.search
                                             : routes.download
-                                        const ctx = { label: 'Downloads', href: here, id: 'downloads' }
+                                        const ctx = source ?? { label: 'Downloads', href: here, id: 'downloads' }
                                         playNow(toPlayableSong(song, ctx))
                                     } else {
                                         setActiveIndex(globalIndex)
@@ -144,11 +163,25 @@ export default function Songs({ songs: initialSongs, label = 'iTunes Matches' }:
                                         setReadySong(null)
                                     }
                                 }}
-                                inLibrary={song.songId ? libraryIds.has(song.songId) : false}
+                                inLibrary={inLibrary}
                                 isPrivate={!!song.owner_id}
                                 showSource={true}
-                                compact={!isDesktop}
+                                compact={trackList || !isDesktop}
+                                queueStyle={trackList}
+                                rank={trackList ? song.properties.trackNumber || '' : undefined}
                             />
+                        )
+                        if (!trackList) return <Fragment key={key}>{row}</Fragment>
+                        return (
+                            <Fragment key={key}>
+                                {heading?.disc && <DiscHeadingRow disc={heading.disc} count={heading.count} />}
+                                <div data-testid="album-track" className="flex items-center gap-2">
+                                    <div className={`flex-1 min-w-0 ${song.songId ? '' : 'opacity-60'}`}>{row}</div>
+                                    <span data-testid="track-tag" className={`shrink-0 w-20 text-right text-xs ${song.songId ? 'text-gray-400' : 'text-amber-500'}`}>
+                                        {!song.songId ? 'missing' : inLibrary ? 'in library' : 'on songbird'}
+                                    </span>
+                                </div>
+                            </Fragment>
                         )
                     })}
                 </div>

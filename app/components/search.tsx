@@ -73,6 +73,7 @@ export default function Search() {
         params.delete('limit')
         params.set('mode', 'album')
         params.set('query', text.trim())
+        params.delete('itunes')
         params.set('album', albumId)
         router.push(`${routes.downloadAlbum}?${params.toString()}`)
     }
@@ -84,6 +85,7 @@ export default function Search() {
         const params = new URLSearchParams(searchParams)
         params.delete('lookup')
         params.delete('album')
+        params.delete('itunes')
         params.delete('limit')
         if (text.trim()) {
             params.set('query', text.trim())
@@ -107,6 +109,7 @@ export default function Search() {
         }
         const params = new URLSearchParams(searchParams)
         params.delete('album')
+        params.delete('itunes')
         if (v.trim()) {
             params.set('query', v.trim())
         } else {
@@ -129,6 +132,7 @@ export default function Search() {
         params.delete('lookup')
         params.delete('limit')
         params.delete('album')
+        params.delete('itunes')
         params.set('mode', m)
         router.replace(`${modeRoute(m)}?${params.toString()}`)
     }

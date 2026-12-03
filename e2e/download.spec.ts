@@ -514,7 +514,7 @@ test.describe('download page', () => {
             await route.fulfill({ response: res, json: body })
         })
         let failCheck = false
-        await page.route(`**/v1/albums/${albumId}/missing`, async route => {
+        await page.route(`**/v1/albums/${albumId}/missing*`, async route => {
             const ghost = {
                 trackName: 'Ghost Track', artistName: 'Band', collectionName: song.album.name,
                 artworkUrl100: '', primaryGenreName: 'Rock', trackNumber: 99, trackCount: 99,
@@ -527,15 +527,15 @@ test.describe('download page', () => {
         })
 
         await page.goto(`${routes.downloadAlbum}?album=${albumId}`)
-        const missing = page.getByTestId('album-missing')
-        await expect(missing.getByText('Missing from Songbird')).toBeVisible({ timeout: 10000 })
+        const ghostRow = page.getByTestId('album-track').filter({ hasText: 'Ghost Track' })
+        await expect(ghostRow.getByTestId('track-tag')).toHaveText('missing', { timeout: 10000 })
         await expect(page.getByTestId('album-count')).toHaveText('in library 1 of 99')
-        await missing.getByTestId('song-card').filter({ hasText: 'Ghost Track' }).click()
+        await ghostRow.getByTestId('song-card').click()
         await expect(page.getByPlaceholder('paste audio url…')).toBeVisible()
 
         failCheck = true
         await page.reload()
-        await expect(missing.getByText("couldn't check iTunes")).toBeVisible({ timeout: 10000 })
+        await expect(page.getByTestId('album-match').getByText("couldn't check iTunes")).toBeVisible({ timeout: 10000 })
         await expect(page.getByTestId('album-catalog').getByTestId('song-card').first()).toBeVisible()
     })
 })

@@ -1,6 +1,7 @@
 'use client'
 import { useState } from 'react'
 import { useQuery, keepPreviousData } from '@tanstack/react-query'
+import { FaLock } from 'react-icons/fa'
 import { searchAlbums, type AlbumResult } from '../lib/data'
 import { albumCountLabel, nextLimit, SERVER_MAX, SHOW_MORE_STEP } from '../lib/show-more'
 
@@ -39,7 +40,10 @@ export default function ServerAlbums({ query, onOpen }: { query: string; onOpen:
                         onClick={() => onOpen(a)}
                         className="text-left rounded-md p-2 px-3 hover:bg-gray-200 dark:hover:bg-gray-900"
                     >
-                        <span className="block font-medium truncate">{a.name}</span>
+                        <span className="block font-medium truncate">
+                            {a.private && <FaLock className="inline mr-1.5 mb-0.5 text-xs text-gray-400" aria-label="private" data-testid="album-lock" />}
+                            {a.name}
+                        </span>
                         <span className="block font-medium text-sky-500 truncate">{a.artist}</span>
                         <span className="block text-sm text-gray-500" data-testid="album-count">{albumCountLabel(a)}</span>
                     </button>

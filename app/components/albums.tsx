@@ -1,6 +1,7 @@
 'use client'
 import { useEffect, useState } from "react";
-import { AlbumProps, DownloadedSong, downloadSongViaUrl, fetchSong, tagSong } from "../lib/data";
+import { useQuery } from "@tanstack/react-query";
+import { AlbumProps, matchStoreAlbums } from "../lib/data";
 import Album from "./album";
 import { useRouter, useSearchParams } from "next/navigation";
 import { routes } from "../lib/routes";
@@ -11,6 +12,13 @@ export default function Albums({ albums }: { albums: AlbumProps[] }) {
     const noActiveIndex = -1
     const [activeIndex, setActiveIndex] = useState(noActiveIndex);
     const router = useRouter()
+    const { data: matches = [] } = useQuery({
+        queryKey: ['album-store-match', albums.map(a => a.collectionId)],
+        queryFn: () => matchStoreAlbums(albums),
+        enabled: albums.length > 0,
+        retry: false,
+    })
+    const matchOf = (a: AlbumProps) => matches.find(m => m.provider_id === String(a.collectionId))
 
     // trigger handleSongSelection() on index selection change
     async function goToSongs() {
@@ -19,6 +27,16 @@ export default function Albums({ albums }: { albums: AlbumProps[] }) {
         }
         const params = new URLSearchParams(searchParams)
         const activeAlbum = albums[activeIndex]
+        // Songs of it on songbird: the album's page, checked against this iTunes album.
+        const match = matchOf(activeAlbum)
+        if (match) {
+            params.delete('limit')
+            params.set('mode', 'album')
+            params.set('album', match.album_id)
+            params.set('itunes', String(activeAlbum.collectionId))
+            router.push(`${routes.downloadAlbum}?${params.toString()}`)
+            return
+        }
         params.set('query', activeAlbum.collectionId.toString())
         params.set('lookup', "true")
         params.set('mode', "song")
@@ -38,7 +56,7 @@ export default function Albums({ albums }: { albums: AlbumProps[] }) {
                 {
                     albums.length > 0 ? (
                     albums.map((
-                        album: AlbumProps, i) => <Album key={i} album={album} selected={activeIndex === i} onClick={() => setActiveIndex(i)}></Album>
+                        album: AlbumProps, i) => <Album key={i} album={album} match={matchOf(album)} selected={activeIndex === i} onClick={() => setActiveIndex(i)}></Album>
                     )
                     ) :
                     (

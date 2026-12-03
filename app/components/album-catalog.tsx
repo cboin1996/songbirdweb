@@ -1,16 +1,14 @@
 'use client'
-import { useCallback, useMemo } from 'react'
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { addAlbumToLibrary, fetchAlbum, fetchMissingTracks, toPlayableSong, type CatalogSong, type DownloadedSong } from '../lib/data'
+import { useMemo, useState } from 'react'
+import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query'
+import { addAlbumToLibrary, fetchAlbum, fetchMissingTracks, type CatalogSong, type DownloadedSong, type StoreAlbum } from '../lib/data'
+import { mergeAlbumTracks } from '../lib/album-tracks'
 import { albumCountLabel } from '../lib/show-more'
 import { queryKeys } from '../lib/query-keys'
 import { routes } from '../lib/routes'
-import { useIsDesktop } from '../lib/use-is-desktop'
-import { usePlayer } from './player'
 import { useToast } from './toast'
 import { SongRowsSkeleton } from './skeletons'
 import QueryError from './query-error'
-import Song from './song'
 import SongsSelector from './songs'
 
 function asDownloaded(s: CatalogSong): DownloadedSong {
@@ -25,15 +23,17 @@ function asDownloaded(s: CatalogSong): DownloadedSong {
 }
 
 /**
- * An album opened from album search: the catalog list (your songs on it, then
- * public ones you don't have) and "add to library" for the ones you don't.
+ * An album's page, however it was reached: its tracks in order, each in your
+ * library, on songbird, or missing (with the per-song download). Missing tracks
+ * come from the album's iTunes album; with no iTunes ID, from the one matching
+ * its name and artist, or the one you pick. A pick changes only this view.
  */
-export default function AlbumCatalog({ albumId }: { albumId: string }) {
-    const isDesktop = useIsDesktop()
+export default function AlbumCatalog({ albumId, itunesId }: { albumId: string; itunesId?: string }) {
     const queryClient = useQueryClient()
-    const { playNow, current } = usePlayer()
     const { showToast } = useToast()
     const key = ['album-catalog', albumId]
+    const [pick, setPick] = useState(itunesId)
+    const [choosing, setChoosing] = useState(false)
 
     const { data, error, refetch, isLoading } = useQuery({
         queryKey: key,
@@ -52,43 +52,56 @@ export default function AlbumCatalog({ albumId }: { albumId: string }) {
         },
     })
 
-    const hasProvider = !!data?.album.provider
     const missingQuery = useQuery({
-        queryKey: ['album-missing', albumId],
-        queryFn: () => fetchMissingTracks(albumId),
-        enabled: hasProvider,
+        queryKey: ['album-missing', albumId, pick ?? ''],
+        queryFn: () => fetchMissingTracks(albumId, pick),
+        enabled: !!data,
+        placeholderData: keepPreviousData,
         retry: false,
     })
-    const missingTracks = useMemo(
-        () => (missingQuery.data?.missing ?? []).map(properties => ({ properties })),
-        [missingQuery.data],
-    )
-    const itunesFailed = missingQuery.isError || !!missingQuery.data?.error
-    // The lookup refreshes the album's track count from iTunes.
-    const album = missingQuery.data?.album ?? data?.album
+    const found = missingQuery.data
+    const itunesFailed = missingQuery.isError || !!found?.error
+    const match = found?.match
+    const candidates = found?.candidates ?? []
+    // The lookup refreshes the album's own track count; a guessed or picked
+    // iTunes album's count shows here only.
+    const album = found?.album ?? data?.album
 
     const songs = useMemo(() => (data?.songs ?? []).filter(s => s.properties), [data])
-    const missing = songs.filter(s => !s.in_library).length
+    const notMine = songs.filter(s => !s.in_library).length
     const source = useMemo(() => ({
         label: data?.album.name ?? 'Album',
         href: `${routes.downloadAlbum}?album=${encodeURIComponent(albumId)}`,
         id: `catalog:${albumId}`,
     }), [data, albumId])
-    const play = useCallback((s: CatalogSong) => playNow(toPlayableSong(asDownloaded(s), source)), [playNow, source])
+    const tracks = useMemo(
+        () => mergeAlbumTracks(songs.map(asDownloaded), (found?.missing ?? []).map(properties => ({ properties }))),
+        [songs, found],
+    )
 
     if (isLoading) return <SongRowsSkeleton testId="download-skeleton" />
     if (error) return <div className="p-4"><QueryError error={error} retry={refetch} context="album" /></div>
-    if (!data) return <p className="p-4 text-gray-400 text-sm">album not found</p>
+    if (!data || !album) return <p className="p-4 text-gray-400 text-sm">album not found</p>
+
+    const checking = missingQuery.isLoading || missingQuery.isPlaceholderData
+    const mustPick = !match && candidates.length > 0
+
+    function choose(candidate: StoreAlbum) {
+        setPick(candidate.provider_id)
+        setChoosing(false)
+    }
 
     return (
-        <section data-testid="album-catalog" className="px-2 py-3">
-            <div className="flex items-end justify-between gap-3 pb-3">
+        <section data-testid="album-catalog" className="px-2 py-3 max-w-3xl">
+            <div className="flex items-end justify-between gap-3 pb-1">
                 <div className="min-w-0">
                     <h2 className="text-lg font-medium truncate">{data.album.name}</h2>
                     <p className="text-sky-500 font-medium truncate">{data.album.artist}</p>
-                    <p className="text-sm text-gray-500" data-testid="album-count">{albumCountLabel(album ?? data.album)}</p>
+                    <p className="text-sm text-gray-500" data-testid="album-count">
+                        {albumCountLabel(match ? { ...album, track_count: Math.max(match.track_count ?? 0, tracks.length) } : album)}
+                    </p>
                 </div>
-                {missing > 0 && (
+                {notMine > 0 && (
                     <button
                         type="button"
                         data-testid="album-add-to-library"
@@ -100,33 +113,41 @@ export default function AlbumCatalog({ albumId }: { albumId: string }) {
                     </button>
                 )}
             </div>
-            <div className={isDesktop ? 'grid grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-6' : 'flex flex-col'}>
-                {songs.map(s => (
-                    <Song
-                        key={s.uuid}
-                        song={asDownloaded(s)}
-                        selected={current?.uuid === s.uuid}
-                        onClick={() => play(s)}
-                        inLibrary={s.in_library}
-                        isPrivate={!!s.owner_id}
-                        showSource={true}
-                        compact={!isDesktop}
-                    />
-                ))}
+            <div data-testid="album-match" className="text-xs text-gray-400 pb-1">
+                {checking ? (
+                    <p>checking iTunes for missing tracks…</p>
+                ) : itunesFailed ? (
+                    <p>{"couldn't check iTunes"}</p>
+                ) : match ? (
+                    <p>
+                        {`${found?.missing?.length ? `${found.missing.length} missing` : 'no missing tracks'} · iTunes: “${match.name}”`}
+                        {candidates.length > 1 && (
+                            <button type="button" className="ml-2 text-sky-500 hover:text-sky-400" onClick={() => setChoosing(c => !c)}>
+                                {choosing ? 'cancel' : 'wrong album?'}
+                            </button>
+                        )}
+                    </p>
+                ) : (
+                    <p>{mustPick ? 'pick the iTunes album to see missing tracks:' : 'no iTunes album found for missing tracks'}</p>
+                )}
+                {!checking && (mustPick || choosing) && (
+                    <ul className="py-1">
+                        {candidates.map(c => (
+                            <li key={c.provider_id}>
+                                <button
+                                    type="button"
+                                    data-testid="album-candidate"
+                                    onClick={() => choose(c)}
+                                    className={`block w-full text-left rounded-md px-2 py-1.5 text-sm hover:bg-gray-100 dark:hover:bg-gray-900 ${c.provider_id === match?.provider_id ? 'text-sky-500' : 'text-gray-600 dark:text-gray-300'}`}
+                                >
+                                    {`${c.name} · ${c.artist}${c.track_count ? ` · ${c.track_count} tracks` : ''}`}
+                                </button>
+                            </li>
+                        ))}
+                    </ul>
+                )}
             </div>
-            {hasProvider && (
-                <div data-testid="album-missing" className="pt-4">
-                    {missingQuery.isLoading ? (
-                        <p className="text-gray-400 text-sm">checking iTunes for missing tracks…</p>
-                    ) : itunesFailed ? (
-                        <p className="text-gray-400 text-sm">{"couldn't check iTunes"}</p>
-                    ) : missingTracks.length > 0 ? (
-                        <SongsSelector songs={missingTracks} label="Missing from Songbird" />
-                    ) : (
-                        <p className="text-gray-400 text-sm">no missing tracks</p>
-                    )}
-                </div>
-            )}
+            <SongsSelector key={pick ?? ''} songs={tracks} label="Tracks" trackList source={source} />
         </section>
     )
 }

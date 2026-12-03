@@ -25,7 +25,8 @@ export default function Page() {
         retry: false,
     })
 
-    if (albumId) return <main><AlbumCatalog albumId={albumId} /></main>
+    const itunesId = searchParams.get('itunes') || undefined
+    if (albumId) return <main><AlbumCatalog key={`${albumId}:${itunesId}`} albumId={albumId} itunesId={itunesId} /></main>
     if (!query) return null
     if (isLoading) return <main><SongRowsSkeleton testId="download-skeleton" /></main>
     if (error) return <main className="p-4"><QueryError error={error} retry={refetch} context="search results" /></main>

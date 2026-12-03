@@ -383,7 +383,7 @@ function SongInner({ song, selected, onClick, inLibrary: initialInLibrary, cache
                 </button>
             )}
             {unsavedOffline && <MdCloudOff role="img" aria-label="not saved offline" size={iconSz} className="text-gray-400" />}
-            {!song.songId && (
+            {!song.songId && !queueStyle && (
                 <span className="text-red-700 text-xs">!</span>
             )}
         </div>
