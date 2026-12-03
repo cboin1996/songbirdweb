@@ -266,8 +266,11 @@ const DOWNLOAD_FILE_PATH = /\/v1\/download\/[^/?]+/
 //   gets to answer, and any server answer while they run calls it off.
 // A dead line is caught within 2.5s + 3s + 6s at best, 2.5s + 6s + 6s at worst.
 //
-// Only silence gets this. A request that fails outright, or a 502, still means
-// unreachable at once: the browser or the proxy said so.
+// A request that fails outright is one strike, not two: the connection broke rather
+// than went quiet. But on a phone that is also what a switch between towers or between
+// 4G and 5G looks like, a moment's break on a line that is fine, so one health check
+// decides (unless the browser itself says offline). A 502 still means unreachable at
+// once: the proxy said so.
 const SLOW_REQUEST_MS = 2500
 const SILENCE_PROBE_MS = 3000
 const SILENCE_PROBE_CAP_MS = 6000
@@ -286,9 +289,9 @@ function probePatience(backoff = 1): number {
   return Math.min(cap, Math.max(floor, srtt + 4 * rttvar) * backoff)
 }
 
-// When the server last answered anything: an answer while the health checks run
+// How many answers the server has given: one arriving while the health checks run
 // shows the line is alive, whatever the checks say.
-let lastServerAnswerAt = 0
+let serverAnswers = 0
 
 // The health check, timed: an answer from the server itself feeds the estimates.
 async function askHealth(init: RequestInit): Promise<Response> {
@@ -309,14 +312,36 @@ function probeServer(backoff = 1): Promise<boolean> {
 let silenceCheck: Promise<boolean> | null = null
 function lineIsDead(): Promise<boolean> {
   silenceCheck ??= (async () => {
-    const startedAt = Date.now()
-    const answeredSince = () => lastServerAnswerAt >= startedAt
+    const answersBefore = serverAnswers
+    const answeredSince = () => serverAnswers > answersBefore
     if (await probeServer() || answeredSince()) return false
     if (await probeServer(2) || answeredSince()) return false
     return true
   })().finally(() => { silenceCheck = null })
   return silenceCheck
 }
+
+// A request failed outright. Unreachable if the browser says offline, or the health
+// check goes unanswered too; otherwise it was a blip, and a player save it lost is sent
+// again shortly (the offline-to-online turn that would resend it never happened).
+let failureCheck: Promise<void> | null = null
+let blipResend: ReturnType<typeof setTimeout> | undefined
+function requestFailed() {
+  if (typeof window === 'undefined') return
+  if (!navigator.onLine) { markServerUnreachable(); return }
+  const answersBefore = serverAnswers
+  failureCheck ??= probeServer().then(answered => {
+    if (answered || serverAnswers > answersBefore) {
+      blipResend ??= setTimeout(() => {
+        blipResend = undefined
+        playerWrites.resendIfFailed()
+      }, readTestOverride('__blipResendMs', BLIP_RESEND_MS))
+      return
+    }
+    markServerUnreachable()
+  }).finally(() => { failureCheck = null })
+}
+const BLIP_RESEND_MS = 3000
 
 function watchForSilence(url: string): () => void {
   if (typeof window === 'undefined' || DOWNLOAD_FILE_PATH.test(url) || url.includes('/v1/health')) return () => {}
@@ -343,7 +368,7 @@ async function sendRequest(args: { url: string; method: string; signal?: AbortSi
     stopWatch()
     // The caller gave up waiting: a slow answer is not an unreachable server.
     if (args.signal?.aborted) throw new FetchError(`gave up waiting: ${args.method} ${args.url}`, 0);
-    markServerUnreachable();
+    requestFailed();
     throw new FetchError(`server unavailable: ${args.method} ${args.url}`, 0);
   }
   stopWatch()
@@ -352,7 +377,7 @@ async function sendRequest(args: { url: string; method: string; signal?: AbortSi
     throw new FetchError(`server unavailable: ${args.method} ${args.url}`, 0);
   }
   if (typeof window !== 'undefined' && answeredByServer(response, args.url)) {
-    lastServerAnswerAt = Date.now()
+    serverAnswers += 1
     window.dispatchEvent(new CustomEvent(EVENTS.serverReachable))
   }
   return response;

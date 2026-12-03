@@ -10,6 +10,7 @@ export type TestOverride =
   | '__slowRequestMs'            // how long a request may go unanswered before the server is asked something small
   | '__silenceProbeMs'            // how long that small question is waited for
   | '__silenceProbeCapMs'         // the most that small question is ever waited for
+  | '__blipResendMs'              // how soon a player save lost to a momentary break is sent again
   | '__prefetchDelayMs'          // how long a song plays before the next one is fetched ahead
 
 export function readTestOverride(name: TestOverride, fallback: number): number {

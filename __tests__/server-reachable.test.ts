@@ -269,8 +269,13 @@ describe('a request retried after a token refresh', () => {
 
     it('that the network drops is an unreachable server, not a raw error', async () => {
         after401(() => Promise.reject(new TypeError('failed to fetch')))
+        const routed = fetchMock.getMockImplementation()!
+        // The health check goes unanswered too: the line is down.
+        fetchMock.mockImplementation((url: string, init?: RequestInit) =>
+            /\/health$/.test(url) ? Promise.reject(new TypeError('failed to fetch')) : routed(url, init))
         const { data, signal } = await load()
         await expect(data.fetchPlayerState()).rejects.toMatchObject({ status: 0 })
+        await jest.advanceTimersByTimeAsync(0)
         expect(signal.isOffline()).toBe(true)
     })
 })
@@ -287,5 +292,39 @@ describe('the library when the server is struggling', () => {
         fetchMock.mockResolvedValue(answer(status))
         const { data } = await load()
         await expect(data.fetchLibrarySongs()).rejects.toMatchObject({ status })
+    })
+})
+
+describe('a request that fails outright', () => {
+    it('while the health check answers is a blip: the app stays online', async () => {
+        fetchMock.mockImplementation((url: string) =>
+            /\/health$/.test(url) ? Promise.resolve(answer(200)) : Promise.reject(new TypeError('network changed')))
+        const { data, signal } = await load()
+        await expect(data.fetchPlayerState()).rejects.toMatchObject({ status: 0 })
+        await jest.advanceTimersByTimeAsync(0)
+        expect(signal.isOffline()).toBe(false)
+    })
+
+    it('a player save lost to the blip is sent again shortly', async () => {
+        let puts = 0
+        fetchMock.mockImplementation((url: string, init?: RequestInit) => {
+            if (/\/health$/.test(url)) return Promise.resolve(answer(200))
+            if (init?.method === 'PUT') { puts += 1; return puts === 1 ? Promise.reject(new TypeError('network changed')) : Promise.resolve(answer(200)) }
+            return Promise.resolve(answer(200))
+        })
+        const { data, signal } = await load()
+        await data.savePlayerState(() => state).catch(() => {})
+        expect(puts).toBe(1)
+        await jest.advanceTimersByTimeAsync(3500)
+        expect(puts).toBe(2)
+        expect(signal.isOffline()).toBe(false)
+    })
+
+    it('while the health check goes unanswered too is an unreachable server', async () => {
+        fetchMock.mockImplementation(() => Promise.reject(new TypeError('failed to fetch')))
+        const { data, signal } = await load()
+        await expect(data.fetchPlayerState()).rejects.toMatchObject({ status: 0 })
+        await jest.advanceTimersByTimeAsync(0)
+        expect(signal.isOffline()).toBe(true)
     })
 })
