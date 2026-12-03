@@ -1,4 +1,4 @@
-import { queueSongs, type QueueState } from '../app/lib/queue-insert'
+import { queueSongs, pinPlayNext, type QueueState } from '../app/lib/queue-insert'
 
 const s = (uuid: string) => ({ uuid })
 const ids = (xs: { uuid: string }[]) => xs.map(x => x.uuid)
@@ -33,6 +33,18 @@ describe('queueSongs', () => {
         const r = queueSongs(state({ queue: [s('a'), s('b'), s('c')], index: 2, shuffle: true, order: [2, 0, 1] }), [s('x'), s('y')], 'next')
         expect(ids(r.queue)).toEqual(['a', 'b', 'c', 'x', 'y'])
         expect(r.order).toEqual([2, 3, 4, 0, 1])
+    })
+
+    test('a second next with shuffle on lands behind the first in the shuffle order too', () => {
+        const r = queueSongs(state({ queue: [s('a'), s('m'), s('b')], manualNext: [s('m')], shuffle: true, order: [0, 1, 2] }), [s('x')], 'next')
+        expect(ids(r.queue)).toEqual(['a', 'm', 'x', 'b'])
+        expect(r.order.map(i => r.queue[i].uuid)).toEqual(['a', 'm', 'x', 'b'])
+    })
+
+    test('a fresh shuffle order keeps the play-nexts right after the current song', () => {
+        expect(pinPlayNext([1, 4, 0, 3, 2], 1, 2)).toEqual({ order: [1, 2, 3, 4, 0], pos: 0 })
+        expect(pinPlayNext([4, 2, 1, 0, 3], 1, 1)).toEqual({ order: [4, 1, 2, 0, 3], pos: 1 })
+        expect(pinPlayNext([1, 0], 1, 0)).toEqual({ order: [1, 0], pos: 0 })
     })
 
     test('a queued song moves to the end', () => {

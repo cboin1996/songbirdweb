@@ -3,7 +3,8 @@
  * does it, so the player and the server end up with the same queue.
  *
  * - "next": after the current song and any earlier "play next" songs, and
- *   right after the current shuffle position.
+ *   in the shuffle order after the current
+ *   position and those earlier songs.
  * - "last": end of the queue and end of the shuffle order.
  * - A song already queued moves; the song playing now never does; repeats drop.
  */
@@ -58,16 +59,29 @@ export function queueSongs<T extends { uuid: string }>(
         }
     } else {
         const insertAt = Math.min(Math.max(index, -1) + 1 + manualNext.length, queue.length)
+        const earlier = manualNext.length
         added.forEach((song, k) => {
             const at = insertAt + k
             queue.splice(at, 0, song)
             if (shuffled) {
                 order = order.map(i => (i >= at ? i + 1 : i))
-                order.splice(shufflePos + 1 + k, 0, at)
+                order.splice(shufflePos + 1 + earlier + k, 0, at)
             }
         })
         manualNext = [...manualNext, ...added]
     }
 
     return { queue, index, manualNext, shuffle: start.shuffle, order, shufflePos, added }
+}
+
+/**
+ * A shuffle order with the "play next" songs (the queue slots right after the
+ * current one) moved to follow it, so the queue shows what will really play.
+ */
+export function pinPlayNext(order: number[], index: number, count: number): { order: number[]; pos: number } {
+    const pinned = Array.from({ length: count }, (_, k) => index + 1 + k).filter(i => order.includes(i))
+    const rest = order.filter(i => !pinned.includes(i))
+    const pos = rest.indexOf(index)
+    rest.splice(pos + 1, 0, ...pinned)
+    return { order: rest, pos: Math.max(0, pos) }
 }

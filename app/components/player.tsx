@@ -11,7 +11,7 @@ import { filterSongs } from "../lib/use-filtered-songs"
 import SearchInput from "./search-input"
 import Spinner from "./spinner"
 import { DOWNLOAD_URL, LibrarySong, RefreshResult, PlayableSong, PlayerState, artworkUrl, songArt, ensureFreshToken, isSigningOut, redirectToLogin, tryRefresh, fetchLibrarySongs, getCachedLibrarySongs, fetchPlayerState, fetchPlayerStateAtLaunch, fetchSongById, recordPlay, savePlayerState, playerWritesPending, readLocalPlayerState, updatePosition, queueInsert, queueBulkInsert, queueRemove, queueReorder as apiQueueReorder } from "../lib/data"
-import { queueSongs as applyQueueSongs, type QueuePosition } from "../lib/queue-insert"
+import { queueSongs as applyQueueSongs, pinPlayNext, type QueuePosition } from "../lib/queue-insert"
 import { ArtImage } from './art-image'
 import { isOffline } from "../lib/offline-signal"
 import { useOnline } from "../lib/use-online"
@@ -547,9 +547,9 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
         const q = queueRef.current
         // Always pin currentIdx first so the queue display starts at the selected song
         const rest = seededShuffle(q.map((_, i) => i).filter(i => i !== currentIdx), seed)
-        const order = currentIdx >= 0 ? [currentIdx, ...rest] : rest
+        const { order, pos } = pinPlayNext(currentIdx >= 0 ? [currentIdx, ...rest] : rest, currentIdx, manualNextRef.current.length)
         shuffleOrderRef.current = order
-        shufflePosRef.current = 0
+        shufflePosRef.current = pos
         setShuffleOrder([...order])
     }
 
@@ -1027,7 +1027,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
         // splice the new index right after the current shuffle position.
         if (shuffleRef.current && shuffleOrderRef.current.length > 0) {
             const order = shuffleOrderRef.current.map(idx => idx >= insertAt ? idx + 1 : idx)
-            order.splice(shufflePosRef.current + 1, 0, insertAt)
+            order.splice(shufflePosRef.current + manualNextRef.current.length, 0, insertAt)
             shuffleOrderRef.current = order
             setShuffleOrder([...order])
         }
@@ -1048,7 +1048,10 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
             order: shuffleOrderRef.current,
             shufflePos: shufflePosRef.current,
         }, songs, position)
-        if (next.added.length === 0) return
+        if (next.added.length === 0) {
+            if (songs.length > 0) showToast('already playing')
+            return
+        }
         queueRef.current = next.queue
         queueIndexRef.current = next.index
         manualNextRef.current = next.manualNext
@@ -1063,7 +1066,10 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
         queueBulkInsert(next.added, position).catch(() => {})
         const n = next.added.length
         const what = n === 1 ? (next.added[0].properties?.trackName ?? '1 song') : `${n} songs`
-        showToast(position === 'next' ? `${what} plays next` : `${what} added to the end of the queue`)
+        if (position === 'last') { showToast(`${what} added to the end of the queue`); return }
+        // Behind any earlier "play next" songs, so name the song it really follows.
+        const after = next.queue[next.queue.indexOf(next.added[0]) - 1]?.properties?.trackName
+        showToast(after ? `${what} playing after ${after}` : `${what} added to the queue`)
     }
 
     function playNow(song: PlayableSong) {
@@ -1527,8 +1533,10 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
                 if (shuffleSeedRef.current !== null && order.length === q.length && currentUuid) {
                     const newPos = order.findIndex(idx => q[idx]?.uuid === currentUuid)
                     if (newPos >= 0) {
-                        shufflePosRef.current = newPos
-                        setShuffleOrder([...order])
+                        const pinned = pinPlayNext(order, queueIndexRef.current, manualNextRef.current.length)
+                        shuffleOrderRef.current = pinned.order
+                        shufflePosRef.current = pinned.pos
+                        setShuffleOrder([...pinned.order])
                     } else {
                         generateShuffleOrder()
                     }
