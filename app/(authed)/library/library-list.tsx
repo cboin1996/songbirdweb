@@ -21,7 +21,7 @@ import { usePlayerActions, usePlayerSelector } from "../../components/player"
 import { useStartSong } from "../../components/use-start-song"
 import { routes } from "../../lib/routes"
 import { EVENTS } from "../../lib/events"
-import { FaPlay, FaPause, FaSyncAlt, FaCloudDownloadAlt, FaCloudUploadAlt, FaMusic, FaBookmark, FaDownload, FaListUl } from "react-icons/fa"
+import { FaPlay, FaPause, FaSyncAlt, FaCloudDownloadAlt, FaCloudUploadAlt, FaMusic, FaBookmark, FaDownload, FaListUl, FaLock } from "react-icons/fa"
 import { useToast } from "../../components/toast"
 import PlaylistsView from "./playlists-view"
 import EditsBanner from "./edits-banner"
@@ -53,6 +53,10 @@ const AlbumCard = memo(function AlbumCard({ album, isCompact, isActive, isPlayin
     // Grid tiles are never wider than 200 css px (see the sizes below), so the thumbnail serves them too.
     const largeArt = smallArt
     const useLocalArt = !!firstSong?.artwork_cached
+    // Locked when every song you have on it is a private one, as its rows are.
+    const lock = album.songs.every(s => !!s.owner_id || !!s.parent_song_id)
+        ? <FaLock size={10} role="img" aria-label="private" data-testid="album-lock" className="inline mr-1 -mt-0.5 text-gray-400" />
+        : null
     if (isCompact) {
         return (
             <button
@@ -67,7 +71,7 @@ const AlbumCard = memo(function AlbumCard({ album, isCompact, isActive, isPlayin
                         : stand
                 })()}
                 <div className="flex flex-col min-w-0 flex-1 gap-0.5">
-                    <span className={`text-base font-medium truncate${isActive ? ' text-sky-500' : ''}`}>{album.name}</span>
+                    <span className={`text-base font-medium truncate${isActive ? ' text-sky-500' : ''}`}>{lock}{album.name}</span>
                     <span className="text-sm text-sky-500 truncate">{album.artistName} · {album.songs.length} songs</span>
                 </div>
                 <div role="button" data-testid="album-play" onClick={e => { e.stopPropagation(); onPlay(album) }} className="shrink-0 mr-1 p-1">
@@ -109,7 +113,7 @@ const AlbumCard = memo(function AlbumCard({ album, isCompact, isActive, isPlayin
             </div>
             <div className="flex items-start gap-1">
                 <div className="flex flex-col min-w-0 flex-1">
-                    <span className={`text-sm font-medium truncate${isActive ? ' text-sky-500' : ''}`}>{album.name}</span>
+                    <span className={`text-sm font-medium truncate${isActive ? ' text-sky-500' : ''}`}>{lock}{album.name}</span>
                     <span className="text-xs text-sky-500 truncate">{album.artistName}</span>
                     <span className="text-xs text-gray-400">{album.songs.length} songs</span>
                 </div>
