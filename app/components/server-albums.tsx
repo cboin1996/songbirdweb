@@ -31,14 +31,14 @@ export default function ServerAlbums({ query, onOpen }: { query: string; onOpen:
 
     return (
         <div data-testid="server-albums">
-            <div className="grid 2xl:grid-cols-4 xl:grid-cols-3 lg:grid-cols-2 gap-2 md:gap-4">
+            <div className="grid grid-cols-1 2xl:grid-cols-4 xl:grid-cols-3 lg:grid-cols-2 gap-2 md:gap-4">
                 {items.map(a => (
                     <button
                         key={a.id}
                         type="button"
                         data-server-album={a.id}
                         onClick={() => onOpen(a)}
-                        className="text-left rounded-md p-2 px-3 hover:bg-gray-200 dark:hover:bg-gray-900"
+                        className="min-w-0 text-left rounded-md p-2 px-3 hover:bg-gray-200 dark:hover:bg-gray-900"
                     >
                         <span className="block font-medium truncate">
                             {a.private && <FaLock className="inline mr-1.5 mb-0.5 text-xs text-gray-400" aria-label="private" data-testid="album-lock" />}
