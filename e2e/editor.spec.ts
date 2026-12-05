@@ -156,6 +156,59 @@ test.describe('editor modal', () => {
         expect(anyPlaying).toBe(false)
     })
 
+    // A preview with edits plays through Web Audio, which no <audio> element shows:
+    // count the buffer sources started and not stopped on a context still running.
+    async function trackWebAudio(page: Page) {
+        await page.addInitScript(() => {
+            const live: AudioBufferSourceNode[] = []
+            const proto = AudioBufferSourceNode.prototype
+            const start = proto.start
+            const stop = proto.stop
+            proto.start = function (this: AudioBufferSourceNode, ...args: Parameters<typeof start>) {
+                live.push(this)
+                return start.apply(this, args)
+            }
+            proto.stop = function (this: AudioBufferSourceNode, ...args: Parameters<typeof stop>) {
+                const i = live.indexOf(this)
+                if (i >= 0) live.splice(i, 1)
+                return stop.apply(this, args)
+            }
+            ;(window as unknown as { __webAudioPlaying: () => number }).__webAudioPlaying =
+                () => live.filter(s => s.context.state === 'running').length
+        })
+    }
+    const webAudioPlaying = (page: Page) =>
+        page.evaluate(() => (window as unknown as { __webAudioPlaying: () => number }).__webAudioPlaying())
+
+    async function startEditedPreview(page: Page, editor: EditorPage) {
+        await editor.openFromLibrary()
+        await editor.waitForWaveform()
+        await editor.scrubFill('volume', '+3.0 dB')
+        await editor.previewBtn.click()
+        await expect(editor.versionBadge).toHaveText('preview', { timeout: 5000 })
+        await expect.poll(() => webAudioPlaying(page)).toBe(1)
+    }
+
+    test('leaving the editor by going back stops an edited preview', async ({ page }) => {
+        await trackWebAudio(page)
+        const editor = new EditorPage(page)
+        await startEditedPreview(page, editor)
+        await page.goBack()
+        await expect(editor.modal).not.toBeVisible()
+        await expect.poll(() => webAudioPlaying(page)).toBe(0)
+    })
+
+    test('saving stops an edited preview', async ({ page }) => {
+        await trackWebAudio(page)
+        // The save itself is not under test: it fails at once, and the editor stays.
+        await page.route(/\/v1\/edit\/songs\/[^/]+$/, route =>
+            route.request().method() === 'POST' ? route.abort() : route.fallback())
+        const editor = new EditorPage(page)
+        await startEditedPreview(page, editor)
+        await editor.saveToLibraryBtn.click()
+        await expect.poll(() => webAudioPlaying(page)).toBe(0)
+    })
+
     test('draft auto-save fires (no console errors during interaction)', async ({ page }) => {
         const errors: string[] = []
         page.on('console', msg => { if (msg.type() === 'error') errors.push(msg.text()) })

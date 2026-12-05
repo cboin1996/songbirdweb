@@ -193,6 +193,7 @@ export default function EditorModal({
   const fullQualityBufferRef = useRef<AudioBuffer | null>(null)
   const previewSrcRef = useRef<AudioBufferSourceNode | null>(null)
   const previewCtxRef = useRef<AudioContext | null>(null)
+  const previewRunRef = useRef(0)
   const [previewing, setPreviewing] = useState(false)
   const previewRafRef = useRef<number | null>(null)
   const previewCtxStartTimeRef = useRef<number>(0)
@@ -481,6 +482,11 @@ export default function EditorModal({
 
   // pause global player when editor opens
   useEffect(() => { pausePlayer() }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Leaving the editor any way (save, back, a link) stops its preview. A Web Audio
+  // preview outlives the page otherwise, with nothing left to stop it. stopPreview
+  // reads only refs, so the first render's copy is current.
+  useEffect(() => () => stopPreview(), [])
 
   // stop editor audio when global player starts
   useEffect(() => {
@@ -1765,6 +1771,8 @@ export default function EditorModal({
   }
 
   function stopPreview() {
+    // A preview still starting (awaiting its context) sees this and gives up.
+    previewRunRef.current++
     const wasWebAudio = previewSrcRef.current !== null
     if (previewRafRef.current) { cancelAnimationFrame(previewRafRef.current); previewRafRef.current = null }
     if (previewSrcRef.current) { previewSrcRef.current.onended = null; try { previewSrcRef.current.stop() } catch {} }
@@ -1780,6 +1788,9 @@ export default function EditorModal({
 
   async function handlePreview() {
     if (previewing) { stopPreview(); return }
+    // Whatever an earlier start left behind stops first: one preview at a time.
+    stopPreview()
+    const run = previewRunRef.current
     wsRef.current?.pause()
     wsOrigRef.current?.pause()
     pausePlayer()
@@ -1805,6 +1816,7 @@ export default function EditorModal({
     if (!raw) return
     const ctx = new AudioContext({ sampleRate: raw.sampleRate })
     if (ctx.state === 'suspended') await ctx.resume()
+    if (run !== previewRunRef.current) { ctx.close(); return }
 
     const sr = raw.sampleRate
     const startFrame = Math.floor(p.trim_start * sr)
@@ -2048,6 +2060,9 @@ export default function EditorModal({
 
 
   async function handleSave() {
+    wsRef.current?.pause()
+    wsOrigRef.current?.pause()
+    stopPreview()
     setJobStatus('submitting')
     savingRef.current = true
     const saveFailed = () => {
