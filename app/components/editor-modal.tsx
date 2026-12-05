@@ -10,7 +10,7 @@ import {
   addToLibrary, removeFromLibrary, restoreSong, fetchSongById, removeServerOfflineSong,
   fetchSongEligibility, SongEligibility, isLosslessEligible, type AlbumChoice, type ArtworkChoice,
 } from '../lib/data'
-import { isApiArtUrl, applyAll, applyArtwork, changedFields, cleanDraftOverrides, isSavableArtUrl, overridesToSend, undoFill, type EditorField, type EditorForm, type FindHit } from '../lib/editor-form'
+import { isApiArtUrl, applyAll, applyArtwork, changedFields, missingEditorFields, cleanDraftOverrides, isSavableArtUrl, overridesToSend, undoFill, type EditorField, type EditorForm, type FindHit } from '../lib/editor-form'
 import FindPanel from './find-panel'
 import SuggestInput from './suggest-input'
 import ConfirmDialog from './confirm-dialog'
@@ -193,7 +193,7 @@ export default function EditorModal({
   const fullQualityBufferRef = useRef<AudioBuffer | null>(null)
   const previewSrcRef = useRef<AudioBufferSourceNode | null>(null)
   const previewCtxRef = useRef<AudioContext | null>(null)
-  const previewRunRef = useRef(0)
+  const previewGenRef = useRef(0)
   const [previewing, setPreviewing] = useState(false)
   const previewRafRef = useRef<number | null>(null)
   const previewCtxStartTimeRef = useRef<number>(0)
@@ -1316,10 +1316,8 @@ export default function EditorModal({
       .then(ab => {
         if (cancelled) return
         const ctx = new AudioContext()
-        return ctx.decodeAudioData(ab).then(buf => {
-          ctx.close()
-          return buf
-        })
+        // Closed whether or not the file decodes: browsers cap live contexts.
+        return ctx.decodeAudioData(ab).finally(() => ctx.close())
       })
       .then(buf => { if (!cancelled && buf) fullQualityBufferRef.current = buf })
       .catch(() => {})
@@ -1772,7 +1770,7 @@ export default function EditorModal({
 
   function stopPreview() {
     // A preview still starting (awaiting its context) sees this and gives up.
-    previewRunRef.current++
+    previewGenRef.current++
     const wasWebAudio = previewSrcRef.current !== null
     if (previewRafRef.current) { cancelAnimationFrame(previewRafRef.current); previewRafRef.current = null }
     if (previewSrcRef.current) { previewSrcRef.current.onended = null; try { previewSrcRef.current.stop() } catch {} }
@@ -1790,7 +1788,7 @@ export default function EditorModal({
     if (previewing) { stopPreview(); return }
     // Whatever an earlier start left behind stops first: one preview at a time.
     stopPreview()
-    const run = previewRunRef.current
+    const run = previewGenRef.current
     wsRef.current?.pause()
     wsOrigRef.current?.pause()
     pausePlayer()
@@ -1816,7 +1814,7 @@ export default function EditorModal({
     if (!raw) return
     const ctx = new AudioContext({ sampleRate: raw.sampleRate })
     if (ctx.state === 'suspended') await ctx.resume()
-    if (run !== previewRunRef.current) { ctx.close(); return }
+    if (run !== previewGenRef.current) { ctx.close(); return }
 
     const sr = raw.sampleRate
     const startFrame = Math.floor(p.trim_start * sr)
@@ -1888,6 +1886,8 @@ export default function EditorModal({
     source.onended = () => {
       if (previewRafRef.current) { cancelAnimationFrame(previewRafRef.current); previewRafRef.current = null }
       previewSrcRef.current = null
+      // A preview played to its end lets its context go too: browsers cap live contexts.
+      previewCtxRef.current?.close()
       previewCtxRef.current = null
       previewBufferRef.current = null
       previewSegmentsRef.current = []
@@ -1937,6 +1937,8 @@ export default function EditorModal({
     source.onended = () => {
       if (previewRafRef.current) { cancelAnimationFrame(previewRafRef.current); previewRafRef.current = null }
       previewSrcRef.current = null
+      previewCtxRef.current?.close()
+      previewCtxRef.current = null
       previewBufferRef.current = null
       previewSegmentsRef.current = []
       setPreviewing(false)
@@ -2434,9 +2436,12 @@ export default function EditorModal({
     : typedArt
   const shownArt = newArt ?? savedArt
   const changed = changedFields(props, artwork, initialProperties)
-  const dot = (field: EditorField) => changed.has(field)
-    ? <i aria-hidden data-testid={`changed-${field}`} className="inline-block w-1.5 h-1.5 rounded-full bg-sky-500" />
-    : null
+  // What the badge counts as missing, marked on the field itself: a phone has no hover title.
+  const missing = missingEditorFields(eligibility?.missing_fields ?? [])
+  const dot = (field: EditorField) => <>
+    {changed.has(field) && <i aria-hidden data-testid={`changed-${field}`} className="inline-block w-1.5 h-1.5 rounded-full bg-sky-500" />}
+    {missing.has(field) && <i role="img" aria-label="needed to publish" title="needed to publish" data-testid={`missing-${field}`} className="inline-block w-1.5 h-1.5 rounded-full bg-amber-500" />}
+  </>
   const labelClass = 'flex items-center gap-1.5 text-xs text-gray-400'
   const inputClass = (field?: EditorField) => `w-full min-w-0 rounded-lg bg-gray-100 dark:bg-gray-900 border focus:border-sky-500 px-3 py-1.5 text-base md:text-sm outline-none transition-colors ${field && changed.has(field) ? 'border-sky-500/30' : 'border-transparent'}`
   const saving = jobStatus === 'submitting' || jobStatus === 'polling' || jobStatus === 'done'

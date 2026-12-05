@@ -1,4 +1,4 @@
-import { applyAll, applyArtwork, canEditSong, changedFields, cleanDraftOverrides, hitArtwork, isApiArtUrl, isSavableArtUrl, overridesToSend, undoFill, type EditorForm, type FindHit } from '../app/lib/editor-form'
+import { applyAll, applyArtwork, canEditSong, changedFields, missingEditorFields, cleanDraftOverrides, hitArtwork, isApiArtUrl, isSavableArtUrl, overridesToSend, undoFill, type EditorForm, type FindHit } from '../app/lib/editor-form'
 import type { Properties } from '../app/lib/data'
 
 const SAVED = {
@@ -125,5 +125,17 @@ describe('filling from a search result', () => {
         expect(undoFill(after, FORM, after)).toEqual(FORM)
         const edited = { ...after, props: { ...after.props, primaryGenreName: 'Folk' } }
         expect(undoFill(edited, FORM, after)).toEqual({ ...FORM, props: { ...SAVED, primaryGenreName: 'Folk' } })
+    })
+})
+
+describe('missingEditorFields', () => {
+    test('the API\'s missing fields, as the form fields that hold them', () => {
+        expect([...missingEditorFields(['trackName', 'artistName', 'collectionName', 'primaryGenreName', 'releaseDate', 'trackNumber', 'artwork'])].sort())
+            .toEqual(['album', 'artistName', 'artwork', 'genre', 'releaseDate', 'track', 'trackName'])
+    })
+
+    test('nothing missing, or a field the form does not show', () => {
+        expect([...missingEditorFields([])]).toEqual([])
+        expect([...missingEditorFields(['somethingNew'])]).toEqual([])
     })
 })

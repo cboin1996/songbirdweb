@@ -13,6 +13,17 @@ const FIELD_KEYS: [EditorField, (keyof Properties)[]][] = [
     ['disc', ['discNumber', 'discCount']],
 ]
 
+/** The form fields holding what the API says a song still lacks for publishing ("artwork" included). */
+export function missingEditorFields(missing: string[]): Set<EditorField> {
+    const out = new Set<EditorField>()
+    for (const name of missing) {
+        if (name === 'artwork') { out.add('artwork'); continue }
+        const field = FIELD_KEYS.find(([, keys]) => keys.includes(name as keyof Properties))?.[0]
+        if (field) out.add(field)
+    }
+    return out
+}
+
 /** The API's own art address, as older drafts hold it: it means "the art the song already has". */
 export function isApiArtUrl(url: string | null | undefined): boolean {
     if (!url) return false

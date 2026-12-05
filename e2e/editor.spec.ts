@@ -308,6 +308,26 @@ test.describe('editor modal', () => {
         await secondPromise
     })
 
+    test('properties tab: a field the draft leaves empty is marked as needed to publish', async ({ page }) => {
+        const editor = new EditorPage(page)
+        await editor.openFromLibrary()
+        await editor.propertiesTab.click()
+        const genre = editor.modal.getByLabel('Genre')
+        await expect(genre).toBeVisible({ timeout: 5000 })
+        const original = await genre.inputValue()
+        test.skip(!original, 'the first library song has no genre to clear')
+        const missingGenre = editor.modal.getByTestId('missing-genre')
+        await expect(missingGenre).toHaveCount(0)
+
+        await genre.fill('')
+        await expect(missingGenre).toBeVisible({ timeout: 10000 })
+        await expect(missingGenre).toHaveAttribute('aria-label', 'needed to publish')
+
+        // Back as it was: the draft goes, and so does the mark.
+        await genre.fill(original)
+        await expect(missingGenre).toHaveCount(0, { timeout: 10000 })
+    })
+
     test('cut shows time range in list and preview with cut has no errors', async ({ page }) => {
         const errors: string[] = []
         page.on('console', msg => { if (msg.type() === 'error') errors.push(msg.text()) })

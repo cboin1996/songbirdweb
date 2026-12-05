@@ -57,7 +57,7 @@ and starts a prod server automatically; just run `npx playwright test --project=
 | `search.spec.ts`       | Library search and queue-panel search                            |
 | `queue.spec.ts`        | Queue panel, skip-next, manual-next; the order queue changes reach the server in, a write that times out, a dead zone that ends on its own |
 | `playlist.spec.ts`     | Create / add / rename / delete                                    |
-| `editor.spec.ts`       | Modal open, properties, cuts/fades, draft save, artwork upload, search and fill, suggestions; specs that wait for an encoding job skip on CI |
+| `editor.spec.ts`       | Modal open, properties, cuts/fades, draft save, artwork upload, search and fill, suggestions, fields needed to publish, preview stops on back and save; specs that wait for an encoding job skip on CI |
 | `import.spec.ts`       | Drop file, dove banner, status counts, history                    |
 | `download.spec.ts`     | Song / album / URL modes                                         |
 | `explore.spec.ts`      | Window/sort/view filters, search                                 |
