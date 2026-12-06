@@ -1,4 +1,4 @@
-import { Page, BrowserContext, Route, expect, APIRequestContext, request as pwRequest } from '@playwright/test'
+import { Page, BrowserContext, Route, expect, APIRequestContext, request as pwRequest, test } from '@playwright/test'
 import { routes } from './routes'
 import { LibraryPage, PlayerBar } from './pages'
 
@@ -25,6 +25,10 @@ export const LIBRARY_PASSWORD = process.env.E2E_LIBRARY_PASSWORD!
 export const SEARCH_USERNAME = process.env.E2E_SEARCH_USERNAME!
 export const SEARCH_PASSWORD = process.env.E2E_SEARCH_PASSWORD!
 export const ERROR_USERNAME = process.env.E2E_ERROR_USERNAME!
+/** error-states runs fully parallel and its tests change the user's offline list,
+ *  player and library on the server: each worker gets its own error user so one
+ *  test's state never shows up in another's page. Seeded by global-setup. */
+export const errorUsername = () => `${ERROR_USERNAME}-w${test.info().parallelIndex}`
 export const ERROR_PASSWORD = process.env.E2E_ERROR_PASSWORD!
 export const OFFLINE_USERNAME = process.env.E2E_OFFLINE_USERNAME!
 export const OFFLINE_PASSWORD = process.env.E2E_OFFLINE_PASSWORD!

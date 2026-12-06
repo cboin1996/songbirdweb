@@ -1,13 +1,28 @@
 import { routes, editSongRoute, downloadSongQuery, downloadAlbumQuery } from './routes'
 import { test, expect } from './fixtures/test'
-import { login, apiLoginAs, expectStable, API_V1, ERROR_USERNAME, ERROR_PASSWORD, libraryIds, editableCardId } from './helpers'
+import { login, apiLoginAs, expectStable, API_V1, errorUsername, ERROR_PASSWORD, libraryIds, editableCardId } from './helpers'
 import { EditorPage, CommonPage, LibraryPage, DownloadPage, PlayerBar } from './pages'
 
-test.use({ authUser: 'error-user' })
+// The service worker, once it claims the page, sends requests itself, past
+// page.route: a mocked failure then reaches the real API and the error under
+// test never happens. These tests mock the network, so they run without it.
+test.use({ authUser: 'error-user', serviceWorkers: 'block' })
+
+// Tests here save songs offline and play them for real, and the server keeps
+// both. A test whose failure needs a song not yet saved, or a player with
+// nothing to restore, must not inherit the last test's: start each from the
+// state of a new user. (Each worker has its own user: errorUsername.)
+test.beforeEach(async ({ page }) => {
+    const reset = await Promise.all([
+        page.request.delete(`${API_V1}/library/offline`),
+        page.request.put(`${API_V1}/player/state`, { data: { shuffle: false, repeat: 'off', queue: [], queue_index: -1 } }),
+    ])
+    for (const r of reset) expect(r.ok(), `reset ${r.url()}: ${r.status()}`).toBe(true)
+})
 
 test.describe('error states — page boundaries', () => {
     test.beforeEach(async ({ page }) => {
-        await login(page, ERROR_USERNAME, ERROR_PASSWORD)
+        await login(page, errorUsername(), ERROR_PASSWORD)
     })
 
     test('import page shows QueryError when jobs API fails', async ({ page }) => {
@@ -131,7 +146,7 @@ test.describe('error states — page boundaries', () => {
 
 test.describe('error states — mutations', () => {
     test.beforeEach(async ({ page }) => {
-        await login(page, ERROR_USERNAME, ERROR_PASSWORD)
+        await login(page, errorUsername(), ERROR_PASSWORD)
     })
 
     test('remove from library shows error on failure', async ({ page }) => {
@@ -189,7 +204,7 @@ test.describe('error states — mutations', () => {
 
 test.describe('error states — editor', () => {
     test.beforeEach(async ({ page }) => {
-        await login(page, ERROR_USERNAME, ERROR_PASSWORD)
+        await login(page, errorUsername(), ERROR_PASSWORD)
     })
 
     test('save to library shows toast on failure', async ({ page }) => {
@@ -299,7 +314,7 @@ test.describe('error states — editor', () => {
 
 test.describe('error states — library', () => {
     test.beforeEach(async ({ page }) => {
-        await login(page, ERROR_USERNAME, ERROR_PASSWORD)
+        await login(page, errorUsername(), ERROR_PASSWORD)
     })
 
     test('library shows QueryError when API fails', async ({ page }) => {
@@ -319,7 +334,7 @@ test.describe('error states — library', () => {
 
 test.describe('error states — explore', () => {
     test.beforeEach(async ({ page }) => {
-        await login(page, ERROR_USERNAME, ERROR_PASSWORD)
+        await login(page, errorUsername(), ERROR_PASSWORD)
     })
 
     test('explore shows QueryError when API fails', async ({ page }) => {
@@ -334,7 +349,7 @@ test.describe('error states — explore', () => {
 
 test.describe('error states — info', () => {
     test.beforeEach(async ({ page }) => {
-        await login(page, ERROR_USERNAME, ERROR_PASSWORD)
+        await login(page, errorUsername(), ERROR_PASSWORD)
     })
 
     test('info page shows QueryError when version API fails', async ({ page }) => {
@@ -349,7 +364,7 @@ test.describe('error states — info', () => {
 
 test.describe('error states — download', () => {
     test.beforeEach(async ({ page }) => {
-        await login(page, ERROR_USERNAME, ERROR_PASSWORD)
+        await login(page, errorUsername(), ERROR_PASSWORD)
     })
 
     test('song search shows QueryError when API fails', async ({ page }) => {
@@ -384,7 +399,7 @@ test.describe('error states — download', () => {
 
 test.describe('error states — song card actions', () => {
     test.beforeEach(async ({ page }) => {
-        await login(page, ERROR_USERNAME, ERROR_PASSWORD)
+        await login(page, errorUsername(), ERROR_PASSWORD)
     })
 
     test('share link shows toast on failure', async ({ page }) => {
@@ -411,11 +426,12 @@ test.describe('error states — song card actions', () => {
 
         // Only the kebab's own fetch, not the audio element: the player shares
         // this endpoint, and a restored queue failing here would put its own
-        // toast up in place of the one under test.
+        // toast up in place of the one under test. A JSON 500 is the API failing;
+        // a plain-text one on a download reads as the proxy down and takes the app offline.
         await page.route('**/v1/download/*', route =>
             route.request().resourceType() === 'media'
                 ? route.continue()
-                : route.fulfill({ status: 500, body: 'Internal Server Error' })
+                : route.fulfill({ status: 500, contentType: 'application/json', body: '{"detail":"Internal Server Error"}' })
         )
 
         const card = library.songCards.first()
@@ -434,7 +450,7 @@ test.describe('error states — song card actions', () => {
         await page.route('**/v1/download/*', route =>
             route.request().resourceType() === 'media'
                 ? route.continue()
-                : route.fulfill({ status: 500, body: 'Internal Server Error' })
+                : route.fulfill({ status: 500, contentType: 'application/json', body: '{"detail":"Internal Server Error"}' })
         )
 
         const card = library.songCards.first()
@@ -488,7 +504,7 @@ test.describe('error states — song card actions', () => {
     test('add to playlist shows toast on failure', async ({ page }) => {
         const common = new CommonPage(page)
         const library = new LibraryPage(page)
-        const api = await apiLoginAs(ERROR_USERNAME, ERROR_PASSWORD)
+        const api = await apiLoginAs(errorUsername(), ERROR_PASSWORD)
         try {
             const created = await api.post(`${API_V1}/playlists`, { data: { name: 'e2e-err-pl', icon: 'music' } })
             const pl = await created.json()
@@ -517,7 +533,7 @@ test.describe('error states — song card actions', () => {
 
 test.describe('error states — bulk operations', () => {
     test.beforeEach(async ({ page }) => {
-        await login(page, ERROR_USERNAME, ERROR_PASSWORD)
+        await login(page, errorUsername(), ERROR_PASSWORD)
     })
 
     test('bulk remove from library shows toast on failure', async ({ page }) => {
@@ -547,7 +563,7 @@ test.describe('error states — bulk operations', () => {
         await library.waitForSongs()
 
         await page.route('**/v1/download/*', route =>
-            route.fulfill({ status: 500, body: 'Internal Server Error' })
+            route.fulfill({ status: 500, contentType: 'application/json', body: '{"detail":"Internal Server Error"}' })
         )
 
         await library.enterSelectMode()
@@ -582,7 +598,7 @@ test.describe('error states — bulk operations', () => {
     test('bulk add to playlist shows toast on failure', async ({ page }) => {
         const common = new CommonPage(page)
         const library = new LibraryPage(page)
-        const api = await apiLoginAs(ERROR_USERNAME, ERROR_PASSWORD)
+        const api = await apiLoginAs(errorUsername(), ERROR_PASSWORD)
         try {
             const created = await api.post(`${API_V1}/playlists`, { data: { name: 'e2e-bulk-err', icon: 'music' } })
             const pl = await created.json()
@@ -613,7 +629,7 @@ test.describe('error states — bulk operations', () => {
 
 test.describe('error states — admin mutations', () => {
     test.beforeEach(async ({ page }) => {
-        await login(page, ERROR_USERNAME, ERROR_PASSWORD)
+        await login(page, errorUsername(), ERROR_PASSWORD)
     })
 
     test('invite user shows error on failure', async ({ page }) => {
@@ -646,7 +662,7 @@ test.describe('error states — admin mutations', () => {
 
 test.describe('error states — player', () => {
     test.beforeEach(async ({ page }) => {
-        await login(page, ERROR_USERNAME, ERROR_PASSWORD)
+        await login(page, errorUsername(), ERROR_PASSWORD)
     })
 
     test('audio playback failure on a one-song queue stops instead of looping', async ({ page }) => {
