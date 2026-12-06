@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures/test'
-import { login, apiLoginAs, API_V1, ignoreError, SEARCH_USERNAME, SEARCH_PASSWORD, QUEUE_USERNAME, QUEUE_PASSWORD } from './helpers'
+import { login, apiLoginAs, API_V1, ignoreError, SEARCH_USERNAME, SEARCH_PASSWORD, queueUsername, QUEUE_PASSWORD } from './helpers'
 import { LibraryPage, PlayerBar } from './pages'
 
 test.describe('library search', () => {
@@ -119,7 +119,7 @@ test.describe('queue search', () => {
     test.use({ authUser: 'queue-user' })
 
     test.beforeEach(async ({ page }) => {
-        await login(page, QUEUE_USERNAME, QUEUE_PASSWORD)
+        await login(page, queueUsername(), QUEUE_PASSWORD)
     })
 
     test('queue search filters visibility without changing playback', async ({ page }) => {

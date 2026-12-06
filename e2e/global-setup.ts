@@ -47,8 +47,9 @@ const SEARCH_USER = process.env.E2E_SEARCH_USERNAME!
 const SEARCH_PASS = process.env.E2E_SEARCH_PASSWORD!
 const ERROR_USER = process.env.E2E_ERROR_USERNAME!
 const ERROR_PASS = process.env.E2E_ERROR_PASSWORD!
-// One error user per worker (see errorUsername in helpers.ts).
-const errorUsers = (workers: number) => Array.from({ length: workers }, (_, w) => `${ERROR_USER}-w${w}`)
+// Specs whose tests run in parallel and change their user's library, queue or
+// offline list on the server get one user per worker (see workerUsername in helpers.ts).
+const perWorker = (base: string, workers: number) => Array.from({ length: workers }, (_, w) => `${base}-w${w}`)
 const OFFLINE_USER = process.env.E2E_OFFLINE_USERNAME!
 const OFFLINE_PASS = process.env.E2E_OFFLINE_PASSWORD!
 // A second user for the offline specs that run beside offline-songs on another worker.
@@ -204,14 +205,14 @@ async function globalSetup(config: FullConfig) {
         { username: EDITOR_USER, password: EDITOR_PASS },
         { username: BULK_USER, password: BULK_PASS },
         { username: IMPORT_USER, password: IMPORT_PASS },
-        { username: QUEUE_USER, password: QUEUE_PASS },
+        ...perWorker(QUEUE_USER, workers).map(username => ({ username, password: QUEUE_PASS })),
         { username: PLAYER_USER, password: PLAYER_PASS },
         { username: SYNC_USER, password: SYNC_PASS },
         { username: DOWNLOAD_USER, password: DOWNLOAD_PASS },
         { username: SETTINGS_USER, password: SETTINGS_PASS },
         { username: LIBRARY_USER, password: LIBRARY_PASS },
         { username: SEARCH_USER, password: SEARCH_PASS },
-        ...errorUsers(workers).map(username => ({ username, password: ERROR_PASS })),
+        ...perWorker(ERROR_USER, workers).map(username => ({ username, password: ERROR_PASS })),
         { username: OFFLINE_USER, password: OFFLINE_PASS },
         { username: OFFLINE_ART_USER, password: OFFLINE_PASS },
         { username: OFFLINE_LIBRARY_USER, password: OFFLINE_PASS },
@@ -234,7 +235,7 @@ async function globalSetup(config: FullConfig) {
     // Ensure test user and error user have admin role (needed for admin.spec.ts and error-states admin tests).
     const usersBody = (await (await admin.get(`${API_V1}/admin/users?limit=200`)).json()) as any
     const usersAfter = Array.isArray(usersBody) ? usersBody : usersBody.users
-    for (const name of [TEST_USER, ...errorUsers(workers)]) {
+    for (const name of [TEST_USER, ...perWorker(ERROR_USER, workers)]) {
         const record = usersAfter.find((u: any) => u.username === name)
         if (record && record.role !== 'admin') {
             await admin.patch(`${API_V1}/admin/users/${record.id}`, { data: { role: 'admin' } })
@@ -257,14 +258,14 @@ async function globalSetup(config: FullConfig) {
         seedUser(EDITOR_USER, EDITOR_PASS, 'editor-user', workers),
         seedUser(BULK_USER, BULK_PASS, 'bulk-user', workers),
         seedUser(IMPORT_USER, IMPORT_PASS, 'import-user', workers),
-        seedUser(QUEUE_USER, QUEUE_PASS, 'queue-user', workers),
+        ...perWorker(QUEUE_USER, workers).map((u, w) => seedUser(u, QUEUE_PASS, 'queue-user', workers, w)),
         seedUser(PLAYER_USER, PLAYER_PASS, 'player-user', workers),
         seedUser(SYNC_USER, SYNC_PASS, 'sync-user', workers),
         seedUser(DOWNLOAD_USER, DOWNLOAD_PASS, 'download-user', workers),
         seedUser(SETTINGS_USER, SETTINGS_PASS, 'settings-user', workers),
         seedUser(LIBRARY_USER, LIBRARY_PASS, 'library-user', workers),
         seedUser(SEARCH_USER, SEARCH_PASS, 'search-user', workers),
-        ...errorUsers(workers).map((u, w) => seedUser(u, ERROR_PASS, 'error-user', workers, w)),
+        ...perWorker(ERROR_USER, workers).map((u, w) => seedUser(u, ERROR_PASS, 'error-user', workers, w)),
         seedUser(OFFLINE_USER, OFFLINE_PASS, 'offline-user', workers),
         seedUser(OFFLINE_ART_USER, OFFLINE_PASS, 'offline-art-user', workers),
         seedUser(OFFLINE_LIBRARY_USER, OFFLINE_PASS, 'offline-library-user', workers),

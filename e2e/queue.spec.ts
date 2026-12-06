@@ -1,6 +1,6 @@
 import { routes, downloadSongQuery } from './routes'
 import { test, expect } from './fixtures/test'
-import { login, ignoreError, apiLoginAs, libraryIds, playLibraryPaused, expectStable, API_V1, QUEUE_USERNAME, QUEUE_PASSWORD } from './helpers'
+import { login, ignoreError, apiLoginAs, libraryIds, playLibraryPaused, expectStable, API_V1, queueUsername, QUEUE_PASSWORD } from './helpers'
 import { LibraryPage, PlayerBar } from './pages'
 
 test.describe('player queue', () => {
@@ -8,7 +8,7 @@ test.describe('player queue', () => {
     test.use({ authUser: 'queue-user' })
 
     test.beforeEach(async ({ page }) => {
-        await login(page, QUEUE_USERNAME, QUEUE_PASSWORD)
+        await login(page, queueUsername(), QUEUE_PASSWORD)
     })
 
     test('queue panel opens with songs after starting playback from library', async ({ page }) => {
@@ -72,7 +72,8 @@ test.describe('player queue', () => {
     test('removing from library removes song from queue panel', async ({ page }) => {
         const lib = new LibraryPage(page)
         const player = new PlayerBar(page)
-        const api = await apiLoginAs(QUEUE_USERNAME, QUEUE_PASSWORD)
+        const api = await apiLoginAs(queueUsername(), QUEUE_PASSWORD)
+        let targetUuid: string | null = null
         try {
             await lib.goto()
             await lib.waitForSongs()
@@ -87,7 +88,7 @@ test.describe('player queue', () => {
             const beforeCount = expectedCount
             await player.closeQueue()
 
-            const targetUuid = await page.locator('[data-song-id]').nth(1).getAttribute('data-song-id')
+            targetUuid = await page.locator('[data-song-id]').nth(1).getAttribute('data-song-id')
 
             const card = lib.songCards.nth(1)
             await card.hover()
@@ -100,16 +101,16 @@ test.describe('player queue', () => {
                 () => player.queueRows().count(),
                 { timeout: 5000, message: 'queue should shrink after library remove' }
             ).toBeLessThan(beforeCount)
-
-            if (targetUuid) await api.post(`${API_V1}/library`, { data: { song_id: targetUuid } })
         } finally {
+            // Put the song back even when the test fails, or later tests start a song short.
+            if (targetUuid) await api.post(`${API_V1}/library`, { data: { song_id: targetUuid } })
             await api.dispose()
         }
     })
 
     test('library add inserts alphabetically in queue (shuffle off)', async ({ page }) => {
         const player = new PlayerBar(page)
-        const api = await apiLoginAs(QUEUE_USERNAME, QUEUE_PASSWORD)
+        const api = await apiLoginAs(queueUsername(), QUEUE_PASSWORD)
         let targetUuid = ''
         try {
             const libRes = await api.get(`${API_V1}/songs/library`)
@@ -168,7 +169,7 @@ test.describe('player queue', () => {
 
     test('library add with shuffle on inserts into queue', async ({ page }) => {
         const player = new PlayerBar(page)
-        const api = await apiLoginAs(QUEUE_USERNAME, QUEUE_PASSWORD)
+        const api = await apiLoginAs(queueUsername(), QUEUE_PASSWORD)
         let targetUuid = ''
         try {
             const libRes = await api.get(`${API_V1}/songs/library`)
@@ -230,7 +231,7 @@ test.describe('player queue', () => {
 
     test('shuffle order persists across reload', async ({ page }) => {
         const player = new PlayerBar(page)
-        const api = await apiLoginAs(QUEUE_USERNAME, QUEUE_PASSWORD)
+        const api = await apiLoginAs(queueUsername(), QUEUE_PASSWORD)
         try {
             const libRes = await api.get(`${API_V1}/songs/library`)
             const songs = (await libRes.json()) as { uuid: string }[]
@@ -292,7 +293,7 @@ test.describe('player queue', () => {
         const errors: string[] = []
         page.on('pageerror', err => { if (!ignoreError(err.message)) errors.push(err.message) })
         const player = new PlayerBar(page)
-        const api = await apiLoginAs(QUEUE_USERNAME, QUEUE_PASSWORD)
+        const api = await apiLoginAs(queueUsername(), QUEUE_PASSWORD)
         try {
             const songs = (await (await api.get(`${API_V1}/songs/library`)).json()) as { uuid: string }[]
             test.skip(songs.length < 3, 'need at least 3 library songs')
@@ -328,7 +329,7 @@ test.describe('player queue', () => {
         page.on('pageerror', err => { if (!ignoreError(err.message)) errors.push(err.message) })
         const lib = new LibraryPage(page)
         const player = new PlayerBar(page)
-        const api = await apiLoginAs(QUEUE_USERNAME, QUEUE_PASSWORD)
+        const api = await apiLoginAs(queueUsername(), QUEUE_PASSWORD)
         try {
             const songs = (await (await api.get(`${API_V1}/songs/library`)).json()) as { uuid: string }[]
             test.skip(songs.length < 3, 'need at least 3 library songs')
@@ -387,7 +388,7 @@ test.describe('player queue', () => {
     // overtaken by the ones the user made after it.
     test('"Play now" on a song already queued leaves the server queue as the screen has it when the remove is slow', async ({ page }) => {
         const lib = new LibraryPage(page)
-        const api = await apiLoginAs(QUEUE_USERNAME, QUEUE_PASSWORD)
+        const api = await apiLoginAs(queueUsername(), QUEUE_PASSWORD)
         try {
             await lib.goto()
             await lib.waitForSongs()
@@ -425,7 +426,7 @@ test.describe('player queue', () => {
     test('a reorder is not sent until the insert before it has been answered', async ({ page }) => {
         const lib = new LibraryPage(page)
         const player = new PlayerBar(page)
-        const api = await apiLoginAs(QUEUE_USERNAME, QUEUE_PASSWORD)
+        const api = await apiLoginAs(queueUsername(), QUEUE_PASSWORD)
         try {
             await lib.goto()
             await lib.waitForSongs()
@@ -563,7 +564,7 @@ test.describe('player queue', () => {
     test('"Play last" from a row menu and the bulk toolbar', async ({ page }) => {
         const lib = new LibraryPage(page)
         const player = new PlayerBar(page)
-        const api = await apiLoginAs(QUEUE_USERNAME, QUEUE_PASSWORD)
+        const api = await apiLoginAs(queueUsername(), QUEUE_PASSWORD)
         try {
             await page.goto(routes.library)
             await lib.waitForSongs()
@@ -615,7 +616,7 @@ test.describe('player queue', () => {
     test('album pop-up row: tap plays it with the queue otherwise untouched, tap again pauses', async ({ page }) => {
         const lib = new LibraryPage(page)
         const player = new PlayerBar(page)
-        const api = await apiLoginAs(QUEUE_USERNAME, QUEUE_PASSWORD)
+        const api = await apiLoginAs(queueUsername(), QUEUE_PASSWORD)
         const serverQueue = async () => (await (await api.get(`${API_V1}/player/state`)).json()).queue as string[]
         try {
             await lib.goto()
@@ -662,7 +663,7 @@ test.describe('player queue', () => {
 
     test('playlist pop-up row menu: Play next lands after the playing song', async ({ page }) => {
         const lib = new LibraryPage(page)
-        const api = await apiLoginAs(QUEUE_USERNAME, QUEUE_PASSWORD)
+        const api = await apiLoginAs(queueUsername(), QUEUE_PASSWORD)
         const serverState = async () => (await (await api.get(`${API_V1}/player/state`)).json()) as { queue: string[]; queue_index: number }
         const name = `e2e-popup-${Date.now()}`
         let playlistId: string | undefined
@@ -703,7 +704,7 @@ test.describe('player queue', () => {
     test('album and playlist card menus and header ⋮: Play next / Play last', async ({ page }) => {
         const lib = new LibraryPage(page)
         const player = new PlayerBar(page)
-        const api = await apiLoginAs(QUEUE_USERNAME, QUEUE_PASSWORD)
+        const api = await apiLoginAs(queueUsername(), QUEUE_PASSWORD)
         const serverQueue = async () => (await (await api.get(`${API_V1}/player/state`)).json()).queue as string[]
         const name = `e2e-menus-${Date.now()}`
         let playlistId: string | undefined
@@ -808,7 +809,7 @@ test.describe('player queue', () => {
 
     test('album card menu: Save offline, then Remove offline', async ({ page }) => {
         test.setTimeout(90000)
-        const api = await apiLoginAs(QUEUE_USERNAME, QUEUE_PASSWORD)
+        const api = await apiLoginAs(queueUsername(), QUEUE_PASSWORD)
         const serverOffline = async () => (await (await api.get(`${API_V1}/library/offline`)).json()) as string[]
         try {
             const library = (await (await api.get(`${API_V1}/songs/library`)).json()) as { uuid: string; album_id?: string | null }[]

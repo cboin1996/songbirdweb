@@ -96,7 +96,7 @@ Tests read from `.env.local` at repo root:
 | `E2E_EDITOR_USERNAME` / `_PASSWORD` | editor.spec.ts                                     |
 | `E2E_BULK_USERNAME` / `_PASSWORD`   | bulk-select.spec.ts                                |
 | `E2E_IMPORT_USERNAME` / `_PASSWORD` | import.spec.ts                                     |
-| `E2E_QUEUE_USERNAME` / `_PASSWORD`  | queue.spec.ts, search.spec.ts (queue search block) |
+| `E2E_QUEUE_USERNAME` / `_PASSWORD`  | queue.spec.ts, search.spec.ts queue block, as `<name>-w<N>`: one user per worker (`queueUsername()`) |
 | `E2E_PLAYER_USERNAME` / `_PASSWORD` | player.spec.ts                                     |
 | `E2E_SYNC_USERNAME` / `_PASSWORD`   | player-sync.spec.ts                                |
 | `E2E_DOWNLOAD_USERNAME` / `_PASSWORD` | download.spec.ts                                 |
@@ -200,7 +200,7 @@ test.afterAll(async () => {
 
 Per-spec user isolation eliminates the main source of flakiness (parallel specs stomping
 shared player state, settings, and library contents). A spec whose own tests run in
-parallel and change server state gets a user per worker (error-states.spec.ts).
+parallel and change server state gets a user per worker (error-states, queue).
 
 `page.route` does not see requests the service worker sends, and once the worker
 claims the page (any time after the first load) it sends the API's. A spec that
