@@ -4,6 +4,7 @@ export const routes = {
     downloadSong: '/download/song',
     downloadAlbum: '/download/album',
     downloadUrl: '/download/url',
+    downloadRequest: '/download/request',
     library: '/library',
     explore: '/explore',
     import: '/import',

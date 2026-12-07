@@ -11,4 +11,7 @@ export const queryKeys = {
     adminUsers: ['admin-users'] as const,
     settings: ['settings'] as const,
     version: ['version'] as const,
+    lidarrEnabled: ['lidarr', 'enabled'] as const,
+    lidarrRequests: ['lidarr', 'requests'] as const,
+    lidarrRequest: (id: string) => ['lidarr', 'requests', id] as const,
 }

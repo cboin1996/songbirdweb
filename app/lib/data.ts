@@ -6,6 +6,7 @@ import { readTestOverride } from './test-overrides'
 import { isOffline, subscribeOffline } from './offline-signal'
 import { createWriteChain } from './queue-writes'
 import { normalizeArtworkSize } from './artwork'
+import type { LidarrStatus, LidarrReason } from './lidarr'
 
 const isServer = typeof window === 'undefined'
 export const BASE_URL = isServer
@@ -1657,4 +1658,113 @@ export async function fetchSettings(): Promise<UserSettings> {
 export async function updateSettings(settings: UserSettings): Promise<UserSettings> {
   const result = await fetchData<UserSettings>({ url: `${API_V1}/settings`, method: 'PUT', body: settings })
   return result ?? settings
+}
+
+// --- Lidarr album requests (songbirdapi v0.4.0; every route 404s when Lidarr is off) ---
+
+export const LIDARR_URL = `${API_V1}/lidarr`;
+
+export interface LidarrAlbum {
+  foreign_album_id: string;
+  title: string | null;
+  artist: string | null;
+  year: number | null;
+  track_count: number | null;
+  cover_url: string | null;
+  album_type: string | null;
+  request: { id: string; status: LidarrStatus } | null;
+  in_songbird: { album_id: string; songs: number } | null;
+}
+
+export interface LidarrRelease { title: string | null; indexer: string | null; size: number | null }
+
+export interface LidarrDetail {
+  release?: LidarrRelease;
+  progress?: number | null;
+  eta_s?: number | null;
+  speed_bps?: number | null;
+  peers?: number | null;
+  seeders?: number | null;
+  stalled?: boolean;
+  stalled_since?: string | null;
+  problem?: string | null;
+  releases_found?: number;
+  rejections?: { reason: string; count: number }[];
+  partial?: { have: number; of: number } | null;
+  /** Why the rest of a partial album isn't searched (it could replace Lidarr's files). */
+  search_blocked?: string | null;
+}
+
+export interface LidarrEvent { at: string | null; kind: string; message: string; data: Record<string, unknown> }
+
+export interface LidarrRequest {
+  id: string;
+  foreign_album_id: string;
+  title: string;
+  artist: string;
+  year: number | null;
+  cover_url: string | null;
+  status: LidarrStatus;
+  reason: LidarrReason | null;
+  requested_by: string | null;
+  from_lidarr: boolean;
+  detail: LidarrDetail;
+  album_id: string | null;
+  tracks_total: number;
+  tracks_imported: number;
+  tracks_existing: number;
+  tracks_private: number;
+  last_search_at: string | null;
+  last_check_at: string | null;
+  created_at: string | null;
+  updated_at: string | null;
+  events?: LidarrEvent[];
+}
+
+/** True when the API has Lidarr requests turned on. */
+/** Whether the API has album requests on. An API from before them answers 404: off. */
+export async function fetchLidarrEnabled(): Promise<boolean> {
+  const res = await fetchData<{ enabled: boolean }>({
+    url: `${LIDARR_URL}/enabled`,
+    method: "GET",
+    silentStatuses: [404],
+  });
+  return res?.enabled === true;
+}
+
+export async function searchLidarr(query: string): Promise<LidarrAlbum[]> {
+  const params = new URLSearchParams({ q: query });
+  const found = await fetchData<{ items: LidarrAlbum[] }>({
+    url: `${LIDARR_URL}/search?${params.toString()}`,
+    method: "GET",
+  });
+  return found?.items ?? [];
+}
+
+export async function createLidarrRequest(foreignAlbumId: string): Promise<LidarrRequest | undefined> {
+  return fetchData<LidarrRequest>({
+    url: `${LIDARR_URL}/requests`,
+    method: "POST",
+    body: { foreign_album_id: foreignAlbumId },
+  });
+}
+
+export async function fetchLidarrRequests(scope: 'mine' | 'all' = 'mine'): Promise<LidarrRequest[]> {
+  const page = await fetchData<{ total: number; items: LidarrRequest[] }>({
+    url: `${LIDARR_URL}/requests?scope=${scope}&limit=100`,
+    method: "GET",
+  });
+  return page?.items ?? [];
+}
+
+export async function fetchLidarrRequest(id: string): Promise<LidarrRequest | undefined> {
+  return fetchData<LidarrRequest>({ url: `${LIDARR_URL}/requests/${encodeURIComponent(id)}`, method: "GET" });
+}
+
+export async function retryLidarrRequest(id: string): Promise<LidarrRequest | undefined> {
+  return fetchData<LidarrRequest>({ url: `${LIDARR_URL}/requests/${encodeURIComponent(id)}/retry`, method: "POST" });
+}
+
+export async function checkLidarrRequest(id: string): Promise<LidarrRequest | undefined> {
+  return fetchData<LidarrRequest>({ url: `${LIDARR_URL}/requests/${encodeURIComponent(id)}/check`, method: "POST" });
 }

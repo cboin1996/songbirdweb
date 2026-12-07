@@ -17,7 +17,7 @@ The web app is a **thin client**. It owns no domain data — every fetch goes to
 | Route | Page file | Auth | Offline-supported | Notes |
 |---|---|---|---|---|
 | `/` | `app/page.tsx` | public | no | Login. Redirects to `/download` if already authenticated (handled in `proxy.ts`). |
-| `/download` | `app/download/page.tsx` | cookie | no (`OfflineGuard`) | Hub: by URL, by song search, by album. Subroutes `/url`, `/song`, `/album`. |
+| `/download` | `app/download/page.tsx` | cookie | no (`OfflineGuard`) | Hub: by URL, by song search, by album. Subroutes `/url`, `/song`, `/album`, and `/request` (Lidarr album requests: search and request when `?query=`, else the user's requests; admins switch to all). The `request` mode shows only when `GET /v1/lidarr/enabled` says so (an older API's 404 counts as off). |
 | `/library` | `app/library/page.tsx` | cookie | yes | Personal library. Server-component fetch hydrated into `library-list.tsx`. |
 | `/import` | `app/import/page.tsx` | cookie | no (`OfflineGuard`) | Multipart MP3/M4A upload + jobs table. |
 | `/explore` | `app/explore/page.tsx` | cookie | no (`OfflineGuard`) | Most-played / most-downloaded / most-saved / recently-added. |
@@ -140,6 +140,7 @@ Cached artwork (e.g. served from the SW) cannot be re-optimized by `next/image` 
 |---|---|
 | `app/components/player.tsx` | `PlayerProvider`, persistent footer player, single `<audio>` element, queue, OPFS blob swap |
 | `app/components/editor-modal.tsx` | WaveSurfer waveform, cuts/fades/trim/volume/speed, draft autosave, job submit + poll |
+| `app/components/lidarr-request-card.tsx` | One Lidarr request: status pill, progress/speed/peers/seeders, plain-language reason and problem, track counts; opened, its timeline, release and rejections, and retry/check (requester or admin, 30-min cooldown shown) and "open album". Open requests poll every 5 s (the list too, while any is open). Words and numbers come from `app/lib/lidarr.ts` |
 | `app/components/find-panel.tsx` | The editor's "find art & details", prefilled with the album (else track) and artist: songbird songs as you type, the edited song shown as "this song" and not usable (paged by offset); iTunes only on Enter or "search iTunes for", as on the download page; "Use artwork" / "Use all" |
 | `app/components/suggest-input.tsx` | Artist and genre boxes that offer values already on songbird, with counts |
 | `app/lib/editor-form.ts` | Pure editor form rules: changed fields, which art URLs can be saved, applying and undoing a search result, who may edit |

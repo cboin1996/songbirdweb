@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useQuery, useQueryClient, keepPreviousData } from "@tanstack/react-query"
 import { FaSearch, FaTimes } from 'react-icons/fa'
 import { routes } from '../lib/routes'
-import { fetchPropertiesFromIndex, fetchLibrary, DownloadedSong, toPlayableSong } from '../lib/data'
+import { fetchPropertiesFromIndex, fetchLibrary, fetchLidarrEnabled, DownloadedSong, toPlayableSong } from '../lib/data'
 import { useDebouncedValue } from '../lib/use-debounce'
 import { queryKeys } from '../lib/query-keys'
 import { usePlayer } from './player'
@@ -16,15 +16,22 @@ import { SERVER_MAX, canShowMore, nextLimit } from '../lib/show-more'
 
 const INSTANT_SONGS = 6
 
-const MODES = ['song', 'album', 'url'] as const
+// 'request' asks Lidarr for a whole album; shown only when the API has Lidarr on.
+const MODES = ['song', 'album', 'url', 'request'] as const
 type Mode = typeof MODES[number]
-const MODE_ROUTES: Record<Mode, string> = { song: routes.downloadSong, album: routes.downloadAlbum, url: routes.downloadUrl }
+const MODE_ROUTES: Record<Mode, string> = {
+    song: routes.downloadSong,
+    album: routes.downloadAlbum,
+    url: routes.downloadUrl,
+    request: routes.downloadRequest,
+}
 function modeRoute(m: Mode) { return MODE_ROUTES[m] }
 
 const PLACEHOLDERS: Record<Mode, string> = {
     song: 'search by song name…',
     album: 'search by album name…',
     url: 'paste a youtube, soundcloud, or vimeo url…',
+    request: 'search an album, or paste its MusicBrainz link…',
 }
 
 export default function Search() {
@@ -37,7 +44,7 @@ export default function Search() {
     const isDesktop = useIsDesktop()
 
     const [text, setText] = useState(searchParams.get('query') ?? '')
-    const [mode, setMode] = useState<Mode>((searchParams.get('mode') as Mode) ?? 'song')
+    const [mode, setMode] = useState<Mode>(MODES.find(m => MODE_ROUTES[m] === pathname) ?? (searchParams.get('mode') as Mode) ?? 'song')
     // A navigation (a link, Back, Forward) brings its own words and mode. An
     // iTunes album lookup carries an id as its query, so the box keeps the words.
     const [seenPath, setSeenPath] = useState(pathname)
@@ -51,6 +58,13 @@ export default function Search() {
         }
     }
     const debouncedText = useDebouncedValue(text, 300)
+    const { data: lidarrOn = false } = useQuery({
+        queryKey: queryKeys.lidarrEnabled,
+        queryFn: fetchLidarrEnabled,
+        staleTime: 5 * 60_000,
+        retry: false,
+    })
+    const modes = MODES.filter(m => m !== 'request' || lidarrOn)
     const { playNow, current } = usePlayer()
 
     // "Show more" belongs to the query it was pressed on, so a new query starts
@@ -118,6 +132,12 @@ export default function Search() {
 
     function handleChange(v: string) {
         setText(v)
+        // Request results come from Lidarr on submit; the page under the box
+        // lists the user's requests, so typing leaves the URL alone.
+        if (mode === 'request') {
+            if (!v.trim() && searchParams.get('query')) router.replace(routes.downloadRequest)
+            return
+        }
         if (!v) {
             emptyInstantResults()
         }
@@ -162,7 +182,7 @@ export default function Search() {
         <>
             <form onSubmit={handleSubmit} className="sticky top-11 z-40 bg-[var(--background)]/90 backdrop-blur-md frosted-bar border-b border-gray-100 dark:border-gray-800 px-2">
                 <div className="flex flex-wrap gap-2 py-3 items-center">
-                    {MODES.map(m => (
+                    {modes.map(m => (
                         <button
                             key={m}
                             type="button"
@@ -180,6 +200,7 @@ export default function Search() {
                         <input
                             ref={inputRef}
                             data-testid="download-search"
+                            data-mode={mode}
                             type={mode === 'url' ? 'url' : 'text'}
                             value={text}
                             onChange={e => handleChange(e.target.value)}
