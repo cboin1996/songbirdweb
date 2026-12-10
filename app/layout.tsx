@@ -22,16 +22,13 @@ export const metadata: Metadata = {
   applicationName: "songbird.",
   description: "web ui for downloading formatted songs, for free!",
   manifest: "/manifest.json",
-  // Every platform's install and tab icon, named explicitly. Browsers read the PNGs and
-  // app/favicon.ico for tabs; Android installs from the manifest (any + maskable).
+  // Browser tabs use app/favicon.ico only: the bare dove on a transparent background. The blue
+  // tile is for the installed app alone, so no PNG <link rel="icon"> here (browsers may pick
+  // those for tabs). Android installs from the manifest (any + maskable).
   // iOS uses apple-touch-icon for Add to Home Screen and does not reliably fall back to the
   // manifest icons; without it the home screen shows a generated letter tile. Opaque and
   // full-bleed: iOS applies its own mask and fills transparent pixels with black.
   icons: {
-    icon: [
-      { url: "/icon-192.png", sizes: "192x192", type: "image/png" },
-      { url: "/icon-512.png", sizes: "512x512", type: "image/png" },
-    ],
     apple: [{ url: "/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
   },
   appleWebApp: {
