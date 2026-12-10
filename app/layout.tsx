@@ -18,8 +18,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "songbird",
-  applicationName: "songbird",
+  title: "songbird.",
+  applicationName: "songbird.",
   description: "web ui for downloading formatted songs, for free!",
   manifest: "/manifest.json",
   // Every platform's install and tab icon, named explicitly. Browsers read the PNGs and
@@ -36,7 +36,7 @@ export const metadata: Metadata = {
   },
   appleWebApp: {
     capable: true,
-    title: "songbird",
+    title: "songbird.",
   },
 };
 
