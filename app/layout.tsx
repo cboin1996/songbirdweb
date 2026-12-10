@@ -25,6 +25,16 @@ export const metadata: Metadata = {
   title: "songbirdweb",
   description: "web ui for downloading formatted songs, for free!",
   manifest: "/manifest.json",
+  // iOS uses apple-touch-icon for Add to Home Screen and does not reliably fall back to the
+  // manifest icons; without it the home screen shows a generated letter tile. Opaque and
+  // full-bleed: iOS applies its own mask and fills transparent pixels with black.
+  icons: {
+    apple: [{ url: "/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
+  },
+  appleWebApp: {
+    capable: true,
+    title: "Songbird",
+  },
 };
 
 export default function RootLayout({
