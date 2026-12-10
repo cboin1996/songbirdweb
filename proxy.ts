@@ -113,5 +113,5 @@ export const config = {
   // recovery (a resume after a long pause fetches ranges with no visibility event
   // first), so an expired session is still refreshed on that request. Other API
   // calls use the client's single-flight refresh.
-  matcher: ['/((?!_next/static|_next/image|favicon.ico|sw.js|manifest.json|icon-.*\\.png|v1/(?!download/)).*)'],
+  matcher: ['/((?!_next/static|_next/image|favicon.ico|sw.js|manifest.json|apple-touch-icon.*\\.png|icon-.*\\.png|v1/(?!download/)).*)'],
 }
